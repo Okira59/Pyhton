@@ -5,7 +5,8 @@ Her çalışmada 24s hacmi en yüksek TOP_N kripto coini (TradFi hisse/endeks/em
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
 onay olunca 10x LONG/SHORT işlem açılmış sayılır (coin başına tek işlem). Kaldıraçlı
 zarar %15'e ulaşınca işlem kapatılır; kâr %20'yi geçince kademeli iz süren stop devreye girer. Her işlem isolated $40
-teminatla açılır; aynı anda en fazla 10 işlem açık olur (doluyken sinyal bildirilir,
+teminatla açılır. BTC filtresi: BTC 1 saatlik grafikte EMA50'nin üstündeyse sadece LONG, altındaysa
+sadece SHORT açılır (açık işlemler kendi stoplarıyla kapanır). Aynı anda en fazla 10 işlem açık olur (doluyken sinyal bildirilir,
 işlem açılmaz; aynı anda gelen sinyallerden puanı en yüksek olanlar önce açılır). 7/24 çalışır (hafta sonu dahil).
 Gerçek emir gönderilmez; yalnızca Telegram bildirimi ve panel.
 """
@@ -48,6 +49,8 @@ TRAIL_MIN_ROE = float(os.getenv("TRAIL_MIN_ROE", "3"))       # en dar takip mesa
 MARGIN_USD = float(os.getenv("MARGIN_USD", "40"))  # işlem başına isolated teminat ($)
 MAX_OPEN = int(os.getenv("MAX_OPEN", "10"))  # aynı anda en fazla açık işlem
 MAX_SAME_DIR = int(os.getenv("MAX_SAME_DIR", "0")) or MAX_OPEN  # bir yönde en fazla açık işlem (0 = yön limiti yok)
+BTC_FILTER = os.getenv("BTC_FILTER", "1") == "1"  # yeni işlemler sadece BTC trendi yönünde açılır
+BTC_EMA = int(os.getenv("BTC_EMA", "50"))          # BTC 1s kapanışı bu EMA'nın üstünde = LONG, altında = SHORT
 
 STATE_FILE = os.getenv("STATE_FILE", "futures_state.json")
 REPORT_TZ = os.getenv("REPORT_TZ", "Europe/Istanbul")  # gün sonu raporu bu saat diliminde gece yarısı gönderilir
@@ -117,6 +120,21 @@ def fetch_frames(symbol: str) -> dict:
 def frames_from_5m(m5: pd.DataFrame) -> dict:
     """Geçmiş testi: tüm zaman dilimleri 5dk mumlardan üretilir."""
     return {n: _closed_only(_resample(m5, m), pd.Timedelta(minutes=m)) for n, m in TIMEFRAMES.items()}
+
+
+def btc_trend() -> pd.Series:
+    """BTC 1s trendi (kapanmış mumlar): +1 = kapanış EMA'nın üstünde, -1 = altında. İndeks = mum kapanış zamanı."""
+    h1 = _candles("BTCUSDT", "1H", 60)
+    t = (h1.Close - ema(h1.Close, BTC_EMA)).apply(lambda v: (v > 0) - (v < 0))
+    t.index = t.index + pd.Timedelta(hours=1)
+    return t
+
+
+def btc_dir(trend, t: pd.Timestamp) -> int:
+    """t anında bilinen son BTC 1s trendi (veri yoksa 0 = işlem açılmaz)."""
+    if trend is None or not len(trend) or t < trend.index[0]:
+        return 0
+    return int(trend.asof(t))
 
 
 def directions(df: pd.DataFrame) -> pd.DataFrame:
@@ -209,6 +227,8 @@ def _open_text(sym: str, dp: int, row: pd.Series, d: int) -> str:
              f"İz süren stop: kâr +%{TRAIL_START_ROE:g} (+${usd(TRAIL_START_ROE):.2f}) olunca devreye girer: {act:.{dp}f}",
              f"Sabit hedef yok; kademeli takip: stop en yüksek kârın %{TRAIL_GAP_ROE:g} ROE gerisinden başlar, "
              f"kâr her %{1 / TRAIL_STEP:g} arttıkça mesafe 1 puan daralır (en az %{TRAIL_MIN_ROE:g}).",
+             *([f"BTC filtresi: BTC 1s grafikte EMA{BTC_EMA}'nin {'üstünde (yükseliş)' if d == 1 else 'altında (düşüş)'}"]
+               if BTC_FILTER else []),
              f"💡 Limit emirle girin ({row['Close']:.{dp}f}); piyasa emrine göre ücret ~%60 daha düşük.", ""]
     for n in TIMEFRAMES:
         agree = [c for c in CHECKS if int(row[f"{c}_{n}"]) == d]
@@ -472,6 +492,11 @@ def check_and_notify(send: bool = True):
     print(f"{len(results)}/{len(symbols)} coin tarandı.")
 
     now = pd.Timestamp.now(tz="UTC")
+    btc = None
+    try:
+        btc = btc_trend()
+    except Exception as e:  # BTC trendi okunamazsa bu çalışmada yeni işlem açılmaz
+        print(f"BTC trendi alınamadı ({e}); yeni işlem açılmayacak.")
     if "daily" not in state:
         state["daily"] = _seed_daily(state)
 
@@ -516,6 +541,9 @@ def check_and_notify(send: bool = True):
         dp, pos = places.get(sym, 2), state["positions"]
         if sym in pos:
             continue
+        if BTC_FILTER and btc_dir(btc, row["close_time"]) != sig:
+            print(f"{sym}: {_side(sig)} sinyali BTC trendine ters, açılmadı.")
+            continue
         if len(pos) >= MAX_OPEN or sum(p["dir"] == sig for p in pos.values()) >= MAX_SAME_DIR:
             emit([_limit_event(sym, dp, row, sig, pos)])
             continue
@@ -546,12 +574,12 @@ def check_and_notify(send: bool = True):
     with open(STATE_FILE, "w") as f:
         json.dump(state, f, indent=1)
     try:
-        export_dashboard(results, top, places, state)
+        export_dashboard(results, top, places, state, btc)
     except Exception as e:  # panel hatası bildirimleri engellemesin
         print(f"Panel verisi yazılamadı: {e}")
 
 
-def export_dashboard(results: dict, top: list, places: dict, state: dict):
+def export_dashboard(results: dict, top: list, places: dict, state: dict, btc=None):
     ch = lambda v: "+" if v > 0 else "-" if v < 0 else "0"
     coins = []
     for sym, vol in top:
@@ -582,6 +610,9 @@ def export_dashboard(results: dict, top: list, places: dict, state: dict):
         "margin_usd": MARGIN_USD,
         "max_open": MAX_OPEN,
         "max_same_dir": MAX_SAME_DIR,
+        "btc_filter": BTC_FILTER,
+        "btc_ema": BTC_EMA,
+        "btc_trend": btc_dir(btc, pd.Timestamp.now(tz="UTC")),
         "positions": state["positions"],
         "history": state["history"],
         "stats": {**dashboard.stats(state["history"]),
