@@ -234,12 +234,6 @@ void CheckDailyLock()
    Totals();
    if(LockState() == 0)
    {
-      if(FloorOn() && gOpen == 0 && DayStart() > (datetime)GlobalVariableGet(gvFloorStart))
-      {   // yeni gün: kilitli kâr cepte, sayaç sıfırdan başlar
-         Notify(StringFormat("Gün bitti: %.2f USD kâr cepte, yeni gün sayacı sıfırdan başladı", gTotal));
-         GlobalVariableDel(gvFloor); GlobalVariableDel(gvFloorStart);
-         Totals();
-      }
       if(!FloorOn() && gTotal >= InpLockProfit)
       {
          GlobalVariableSet(gvFloorStart, (double)PeriodStart());
@@ -253,12 +247,18 @@ void CheckDailyLock()
             GlobalVariableSet(gvCloseAll, 1);
             Lock(1, StringFormat("günlük hedef %.0f USD'ye ulaşıldı (%.2f USD)", InpDailyTarget, gTotal));
          }
-         else if(gTotal <= InpLockProfit)
+         else if(gTotal < InpLockProfit)
          {
             GlobalVariableSet(gvCloseAll, 1);
             Lock(1, StringFormat("kâr kilit seviyesine (%.0f USD) geriledi, %.2f USD korundu", InpLockProfit, gTotal));
          }
          else if(gOpen > 0) ProtectFloor();
+      }
+      if(LockState() == 0 && FloorOn() && gOpen == 0 && DayStart() > (datetime)GlobalVariableGet(gvFloorStart))
+      {   // yeni gün: kilitli kâr cepte, sayaç sıfırdan başlar
+         Notify(StringFormat("Gün bitti: %.2f USD kâr cepte, yeni gün sayacı sıfırdan başladı", gTotal));
+         GlobalVariableDel(gvFloor); GlobalVariableDel(gvFloorStart);
+         Totals();
       }
    }
    if(GlobalVariableCheck(gvCloseAll))   // karar verildiyse tüm pozisyonlar kapanana kadar dene
@@ -414,6 +414,7 @@ bool CheckSymbol(int i)
 
    if(FloorOn())   // kâr kilitliyken: SL'de kapanırsa günlük kâr kilit seviyesinin altına inmesin
    {
+      if(gOpen > 0) return false;   // kilitli kâr tek bir işlemin riskine ayrılır
       double room = (gTotal - InpLockProfit - FLOOR_BUFFER) * 0.95, loss = 0;
       double p0 = buy ? SymbolInfoDouble(s, SYMBOL_ASK) : SymbolInfoDouble(s, SYMBOL_BID);
       if(room <= 0 || !OrderCalcProfit(buy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, s, lots, p0, buy ? p0 - sl : p0 + sl, loss)) return false;
