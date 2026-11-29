@@ -575,6 +575,11 @@ def check_and_notify(send: bool = True):
             bitget_trade.sync(state, now, MARGIN_USD, LEVERAGE, MAX_OPEN, bnotify)
         except Exception as e:  # borsa hatası simülasyonu ve bildirimleri engellemesin
             print(f"Bitget senkronu yapılamadı: {type(e).__name__}: {e}")
+    if all(os.getenv(k) for k in bitget_trade.KEYS):
+        try:
+            dashboard.write("bitget", {**bitget_trade.snapshot(state), "trade": bitget_trade.enabled()})
+        except Exception as e:  # hesap paneli hatası botu durdurmasın
+            print(f"Bitget hesap paneli yazılamadı: {type(e).__name__}: {e}")
     with open(STATE_FILE, "w") as f:
         json.dump(state, f, indent=1)
     try:
