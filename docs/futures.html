@@ -247,7 +247,7 @@ function renderScores(x) {
 }
 function renderPositions() {
   const x = bot, ps = Object.entries(x.positions);
-  $("f-npos").textContent = `${ps.length}/${x.max_open} işlem · ${x.leverage}x · $${x.margin_usd} isolated +
+  $("f-npos").textContent = `${ps.length}/${x.max_open} işlem · ${x.leverage}x · $${x.margin_usd} isolated` +
     (x.btc_filter ? ` · BTC 1s EMA${x.btc_ema}: ${x.btc_trend === 1 ? "▲ üstünde → sadece LONG" : x.btc_trend === -1 ? "▼ altında → sadece SHORT" : "bilinmiyor → yeni işlem yok"}` : "");
   if (!ps.length) { $("f-pos").innerHTML = '<tr><td class="muted">Açık işlem yok.</td></tr>'; return; }
   $("f-pos").innerHTML = `<tr><th>Coin</th><th>Yön</th><th>Açılış</th><th>Giriş</th><th>Takip başlar (+%${x.trail_start_roe})</th><th>Stop</th><th>Anlık</th></tr>` +
