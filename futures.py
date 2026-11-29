@@ -499,6 +499,8 @@ def check_and_notify(send: bool = True):
         print(f"BTC trendi alınamadı ({e}); yeni işlem açılmayacak.")
     if "daily" not in state:
         state["daily"] = _seed_daily(state)
+    if "closed" not in state:  # tüm kapanan işlemler (history son MAX_HISTORY olayla sınırlı)
+        state["closed"] = [e for e in state["history"] if e["kind"] == "KAPAT"]
 
     def emit(events):
         for t, kind, text, info in events:
@@ -506,6 +508,8 @@ def check_and_notify(send: bool = True):
             _count(state["daily"], t, kind, info)
             if kind in ("SINYAL", "KAPAT"):
                 state["history"].append({"t": dashboard.ts(t), "kind": kind, **info})
+            if kind == "KAPAT":
+                state["closed"].append({"t": dashboard.ts(t), "kind": kind, **info})
             if send and now - t <= MAX_EVENT_AGE:
                 send_telegram(text)
 
@@ -615,6 +619,7 @@ def export_dashboard(results: dict, top: list, places: dict, state: dict, btc=No
         "btc_trend": btc_dir(btc, pd.Timestamp.now(tz="UTC")),
         "positions": state["positions"],
         "history": state["history"],
+        "closed": state.get("closed", []),
         "stats": {**dashboard.stats(state["history"]),
                   "total_usd": round(sum(e.get("usd", usd(e["pct"])) for e in state["history"] if e["kind"] == "KAPAT"), 2)},
     })
