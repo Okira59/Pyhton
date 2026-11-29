@@ -17,6 +17,8 @@ def load(s, start=None):
     df["atr1"] = p.atr
     return df if start is None else df[df.index >= start]
 
+BUF = 1.0
+
 def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None):
     d = data if data is not None else load(sym, start)
     units = lots * CONTRACT.get(sym, 100000); sp = P["spread"] * SPREAD.get(sym, 0.00015)
@@ -35,7 +37,7 @@ def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None)
         if state == 0 and pos is None and r.sig != 0 and r.atr1 > 0:
             dsl = P["sl"] * r.atr1
             if mode == "new" and floor_on:
-                room = (closed - floor) * 0.95 / units
+                room = (closed - floor - BUF) * 0.95 / units
                 if room < P["minsl"] * r.atr1: stats["skip"] += 1; dsl = None
                 else: dsl = min(dsl, room)
             if dsl:
@@ -46,13 +48,15 @@ def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None)
         fl = lambda p: units * (p - pos["e"]) * dr
         if (worst - pos["sl"]) * dr <= 0:
             close(t, pos["sl"], "SL")
-            if mode == "new" and floor_on and closed <= floor + 0.01: state = 1; stats["floorstop"] += 1
+            if mode == "new" and floor_on and closed < floor - 0.01: state = 1; stats["floorstop"] += 1
             continue
         if mode == "new":
-            if floor_on and closed + fl(worst) <= floor: close(t, lvl(floor), "KILIT50"); state = 1; stats["floorstop"] += 1; continue
+            if floor_on and closed + fl(worst) < floor: close(t, lvl(floor), "KILIT50"); state = 1; stats["floorstop"] += 1; continue
             if not floor_on and closed + fl(best) >= floor:
                 floor_on = True; stats["floordays"] += 1
-                pos["sl"] = pos["sl"] if (pos["sl"] - lvl(floor)) * dr > 0 else lvl(floor)   # SL kârı 50'de kilitleyecek seviyeye çekilir
+            if floor_on:   # EA'daki ProtectFloor: SL kapanışta kâr 50+1 USD kalacak yere, fiyatın gerisinde kalıyorsa çekilir
+                ns = lvl(floor + BUF)
+                if (best - ns) * dr > 0 and (ns - pos["sl"]) * dr > 0: pos["sl"] = ns
             if closed + fl(best) >= target:
                 X = lvl(target)
                 close(t, pos["tp"] if (pos["tp"] - X) * dr < 0 else X, "HEDEF100"); state = 1; stats["target"] += 1; continue
