@@ -218,6 +218,47 @@ def sync(state: dict, now: pd.Timestamp, margin: float, leverage: float, max_ope
                        f"gerekirse pozisyonu kapatacak.")
 
 
+def _f(x) -> float:
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def snapshot(state: dict) -> dict:
+    """Panel için gerçek hesap özeti: bakiye, açık pozisyonlar, kapanan pozisyonlar (API anahtarı içermez)."""
+    acc = account()
+    ex = state.get("exchange", {})
+    opened = []
+    for p in positions().values():
+        e = ex.get(p["symbol"], {})
+        opened.append({"sym": p["symbol"], "dir": 1 if p.get("holdSide") == "long" else -1,
+                       "size": _f(p.get("total")), "entry": _f(p.get("openPriceAvg")), "mark": _f(p.get("markPrice")),
+                       "lev": _f(p.get("leverage")), "margin": _f(p.get("marginSize")),
+                       "upl": _f(p.get("unrealizedPL")), "liq": _f(p.get("liquidationPrice")),
+                       "sl": e.get("sl"), "bot": bool(e), "t": int(_f(p.get("cTime")) / 1000)})
+    closed, end = [], None
+    for _ in range(5):  # en fazla 500 kapanan pozisyon
+        q = {"productType": PRODUCT, "limit": 100}
+        if end:
+            q["idLessThan"] = end
+        data = _request("GET", "/api/v2/mix/position/history-position", q) or {}
+        rows = data.get("list") or []
+        for c in rows:
+            closed.append({"sym": c["symbol"], "dir": 1 if c.get("holdSide") == "long" else -1,
+                           "entry": _f(c.get("openAvgPrice")), "exit": _f(c.get("closeAvgPrice")),
+                           "size": _f(c.get("closeTotalPos")), "pnl": _f(c.get("pnl")),
+                           "fee": _f(c.get("openFee")) + _f(c.get("closeFee")), "funding": _f(c.get("totalFunding")),
+                           "net": _f(c.get("netProfit")), "t0": int(_f(c.get("ctime")) / 1000),
+                           "t": int(_f(c.get("utime")) / 1000)})
+        end = data.get("endId")
+        if len(rows) < 100 or not end:
+            break
+    return {"mode": mode_name(), "pos_mode": acc.get("posMode"), "equity": _f(acc.get("accountEquity")),
+            "available": _f(acc.get("available")), "locked": _f(acc.get("locked")),
+            "upl": _f(acc.get("unrealizedPL")), "positions": opened, "closed": closed}
+
+
 def self_test(order: bool = False) -> None:
     """Bağlantı testi: bakiye ve pozisyonları yazar. order=True ise (yalnızca demo) küçük bir BTC işlemi açıp kapatır."""
     missing = [k for k in KEYS if not os.getenv(k)]
