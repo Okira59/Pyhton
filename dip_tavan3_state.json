@@ -1,5 +1,19 @@
 {
  "start_t": 1795549500,
- "events": [],
- "position": null
+ "events": [
+  {
+   "t": 1795999500,
+   "kind": "SINYAL",
+   "dir": -1,
+   "price": 3672.8
+  }
+ ],
+ "position": {
+  "t": 1795999500,
+  "dir": -1,
+  "entry": 3672.8,
+  "sl": 3677.8,
+  "peak": 1.0,
+  "lock": false
+ }
 }
