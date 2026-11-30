@@ -426,6 +426,13 @@ bool CheckSymbol(int i)
       }
    }
 
+   double bid = SymbolInfoDouble(s, SYMBOL_BID), ask = SymbolInfoDouble(s, SYMBOL_ASK);
+   if(buy ? ask - sl > bid - minD : bid + sl < ask + minD)   // spread zarar durdur mesafesinden geniş (ör. seans açılışı)
+   {
+      PrintFormat("%s sinyali atlandı: spread %s, zarar durdur mesafesinden geniş", s, DoubleToString(ask - bid, dg));
+      return false;
+   }
+
    trade.SetTypeFillingBySymbol(s);
    bool ok;
    if(buy)
