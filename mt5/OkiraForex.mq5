@@ -37,6 +37,10 @@ string   gvLock, gvStart, gvLockStart, gvCloseAll, gvFloor, gvFloorStart;
 double   gClosed = 0, gTotal = 0;
 int      gOpen = 0;
 string   gLastMsg = "";
+long     gFailMsc = -1;   // son başarısız denemedeki tick zamanı: piyasa kapalıyken her saniye tekrar denemesin
+
+bool NewTickSinceFail(string s) { return SymbolInfoInteger(s, SYMBOL_TIME_MSC) != gFailMsc; }
+void MarkFail(string s)         { gFailMsc = SymbolInfoInteger(s, SYMBOL_TIME_MSC); }
 const string BTN = "OkiraForexBtn";
 const string PNL = "OkiraForexP_";
 const double FLOOR_BUFFER = 1.0;   // kilit seviyesinin bu kadar USD üstünde koru (kayma/komisyon payı)
@@ -122,14 +126,18 @@ double OpenProfit(int &count)
 
 void CloseAll(string why)
 {
+   bool tried = false;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong t = PositionGetTicket(i);
       if(t == 0 || PositionGetInteger(POSITION_MAGIC) != (long)InpMagic) continue;
-      trade.SetTypeFillingBySymbol(PositionGetString(POSITION_SYMBOL));
-      if(!trade.PositionClose(t)) PrintFormat("Kapatılamadı #%I64u: %s", t, trade.ResultRetcodeDescription());
+      string ps = PositionGetString(POSITION_SYMBOL);
+      if(!NewTickSinceFail(ps)) continue;
+      tried = true;
+      trade.SetTypeFillingBySymbol(ps);
+      if(!trade.PositionClose(t)) { MarkFail(ps); PrintFormat("Kapatılamadı #%I64u: %s", t, trade.ResultRetcodeDescription()); }
    }
-   Print("Tüm işlemler kapatıldı: ", why);
+   if(tried) Print("Tüm işlemler kapatıldı: ", why);
 }
 
 bool HasPosition(string s)
@@ -297,8 +305,9 @@ void ProtectFloor()
       if(cur != 0 && (buy ? sl <= cur + pt : sl >= cur - pt)) return;   // mevcut SL zaten daha iyi
       double minD = (SymbolInfoInteger(s, SYMBOL_TRADE_STOPS_LEVEL) + 2) * pt;
       if(buy ? sl > SymbolInfoDouble(s, SYMBOL_BID) - minD : sl < SymbolInfoDouble(s, SYMBOL_ASK) + minD) return;   // fiyat çok yakın: toplu kapatma korur
-      if(trade.PositionModify(t, sl, tp))
-         Notify(StringFormat("%s zarar durdur %s seviyesine çekildi: kapanırsa günlük kâr %.0f USD'de kalır", s, DoubleToString(sl, dg), InpLockProfit));
+      if(!NewTickSinceFail(s)) return;
+      if(!trade.PositionModify(t, sl, tp)) { MarkFail(s); return; }
+      Notify(StringFormat("%s zarar durdur %s seviyesine çekildi: kapanırsa günlük kâr %.0f USD'de kalır", s, DoubleToString(sl, dg), InpLockProfit));
       return;
    }
 }
