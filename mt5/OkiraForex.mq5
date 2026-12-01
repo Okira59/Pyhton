@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
 //| OkiraForex.mq5 - Sade Forex al-sat botu (MT5 Expert Advisor)      |
 //| Yön: EMA 50/200 | Giriş: RSI 14 | SL/TP: ATR 14                   |
-//| Kâr kilidi: 50 USD kilitlenir, 100 USD'de tamamen durur          |
+//| Kâr kilidi: 70 USD'de 50 USD kilitlenir, 100 USD'de tamamen durur |
 //+------------------------------------------------------------------+
 #property copyright "OkiRa"
-#property version   "1.10"
+#property version   "1.20"
 
 #include <Trade\Trade.mqh>
 
@@ -22,7 +22,8 @@ input int             InpAtrPeriod   = 14;        // ATR periyodu
 input double          InpSlAtr       = 1.0;       // Zarar durdur = ATR x bu
 input double          InpTpAtr       = 2.0;       // Kâr al = ATR x bu
 input int             InpMaxOpen     = 1;         // Aynı anda en fazla kaç işlem (tüm semboller toplamı). 1 = açık işlem kapanmadan yenisi açılmaz
-input double          InpLockProfit  = 50;        // Kâr kilidi (USD): günlük kâr buna ulaşınca bu tutar kilitlenir, işlemler devam eder, kâr bunun altına düşmez
+input double          InpLockProfit  = 50;        // Korunan kâr (USD): koruma başlayınca günlük kâr bunun altına düşmez
+input double          InpProtectAt   = 70;        // Koruma başlangıcı (USD): günlük kâr buna ulaşınca 50 USD kilitlenir, işlemler devam eder
 input double          InpDailyTarget = 100;       // Günlük hedef (USD): ulaşınca tüm işlemler kapanır, sistem tamamen durur (BAŞLAT bekler)
 input ulong           InpMagic       = 590100;    // Magic number (diğer EA/elle işlemlerden ayırır)
 input int             InpSlippage    = 30;        // İzin verilen kayma (point)
@@ -41,13 +42,13 @@ const string PNL = "OkiraForexP_";
 const double FLOOR_BUFFER = 1.0;   // kilit seviyesinin bu kadar USD üstünde koru (kayma/komisyon payı)
 const double MIN_SL_ATR   = 0.5;   // kilit aktifken SL bundan (ATR x) daha yakın olacaksa işlem açılmaz
 
-//--- kilit durumu: 0 = çalışıyor, 1 = günlük hedef ile durdu, 2 = elle durduruldu
+//--- kilit durumu: 0 = çalışıyor, 1 = günlük hedef ile durdu, 2 = elle durduruldu, 3 = korunan kâra geriledi (yeni günde kendisi devam eder)
 int      LockState()          { return GlobalVariableCheck(gvLock) ? (int)GlobalVariableGet(gvLock) : 0; }
 bool     FloorOn()            { return GlobalVariableCheck(gvFloor) && GlobalVariableCheck(gvFloorStart); }
 datetime DayStart()           { return StringToTime(TimeToString(TimeTradeServer(), TIME_DATE)); }
 datetime PeriodStart()
 {
-   if(LockState() == 1 && GlobalVariableCheck(gvLockStart)) return (datetime)GlobalVariableGet(gvLockStart);
+   if((LockState() == 1 || LockState() == 3) && GlobalVariableCheck(gvLockStart)) return (datetime)GlobalVariableGet(gvLockStart);
    if(FloorOn()) return (datetime)GlobalVariableGet(gvFloorStart);   // kilit aktifken gün dönse de aynı dönem sürer
    datetime s = GlobalVariableCheck(gvStart) ? (datetime)GlobalVariableGet(gvStart) : 0;
    datetime d = DayStart();
@@ -160,9 +161,9 @@ int CountOpen()
 //--- kilit / manuel açılış
 void Lock(int state, string why)
 {
-   if(state == 1) GlobalVariableSet(gvLockStart, (double)PeriodStart());
+   if(state == 1 || state == 3) GlobalVariableSet(gvLockStart, (double)PeriodStart());
    GlobalVariableSet(gvLock, state);
-   Notify("OkiraForex DURDU: " + why + ". Tekrar açmak için grafikteki BAŞLAT düğmesine basın.");
+   Notify("OkiraForex DURDU: " + why + (state == 3 ? ". Yeni günde kendiliğinden devam eder." : ". Tekrar açmak için grafikteki BAŞLAT düğmesine basın."));
    UpdateButton();
 }
 
@@ -173,7 +174,7 @@ void Notify(string msg)
    SendNotification(msg);
 }
 
-void Unlock()
+void Unlock(string how = "elle tekrar BAŞLATILDI")
 {
    GlobalVariableSet(gvLock, 0);
    GlobalVariableSet(gvStart, (double)TimeTradeServer());   // kâr sayacı bu andan itibaren sıfırdan başlar
@@ -181,8 +182,8 @@ void Unlock()
    GlobalVariableDel(gvCloseAll);
    GlobalVariableDel(gvFloor);
    GlobalVariableDel(gvFloorStart);
-   gLastMsg = TimeToString(TimeTradeServer(), TIME_MINUTES) + " elle tekrar BAŞLATILDI";
-   Print("OkiraForex elle tekrar BAŞLATILDI.");
+   gLastMsg = TimeToString(TimeTradeServer(), TIME_MINUTES) + " " + how;
+   Print("OkiraForex " + how + ".");
    UpdateButton();
 }
 
@@ -232,9 +233,15 @@ void Totals()
 void CheckDailyLock()
 {
    Totals();
+   if(gOpen == 0 && GlobalVariableCheck(gvLockStart) && DayStart() > (datetime)GlobalVariableGet(gvLockStart)
+      && (LockState() == 3 || (LockState() == 1 && MQLInfoInteger(MQL_TESTER))))
+   {   // korunan kâra gerileme: ertesi gün devam. Test aracında günlük hedeften sonra da her gün BAŞLAT'a basılmış sayılır
+      Unlock(LockState() == 3 ? "yeni gün: kendiliğinden devam ediyor" : "test aracı: yeni gün, BAŞLAT'a basılmış sayıldı");
+      Totals();
+   }
    if(LockState() == 0)
    {
-      if(!FloorOn() && gTotal >= InpLockProfit)
+      if(!FloorOn() && gTotal >= InpProtectAt)
       {
          GlobalVariableSet(gvFloorStart, (double)PeriodStart());
          GlobalVariableSet(gvFloor, 1);
@@ -250,7 +257,7 @@ void CheckDailyLock()
          else if(gTotal < InpLockProfit)
          {
             GlobalVariableSet(gvCloseAll, 1);
-            Lock(1, StringFormat("kâr kilit seviyesine (%.0f USD) geriledi, %.2f USD korundu", InpLockProfit, gTotal));
+            Lock(3, StringFormat("kâr kilit seviyesine (%.0f USD) geriledi, %.2f USD korundu", InpLockProfit, gTotal));
          }
          else if(gOpen > 0) ProtectFloor();
       }
@@ -356,7 +363,8 @@ void DrawPanel()
 {
    int st = LockState();
    bool fl = FloorOn();
-   string durum = st == 0 ? (fl ? "ÇALIŞIYOR · 50 kilitli" : "ÇALIŞIYOR") : (st == 1 ? "DURDU · günlük hedef/kilit" : "DURDU · elle");
+   string durum = st == 0 ? (fl ? StringFormat("ÇALIŞIYOR · %.0f kilitli", InpLockProfit) : "ÇALIŞIYOR")
+                : (st == 1 ? "DURDU · günlük hedef" : (st == 3 ? "DURDU · yarın kendisi devam eder" : "DURDU · elle"));
    color  dc    = st != 0 ? clrTomato : (fl ? clrGold : clrLimeGreen);
    int x = 12, y = 24, w = 380;
    Box("bg", x - 6, y - 6, w, 196, C'23,27,35');
@@ -364,7 +372,7 @@ void DrawPanel()
    Lbl("state", x + 110, y + 2, durum, dc, 9);
    Lbl("total", x, y + 24, StringFormat("Günlük kâr: %+.2f USD", gTotal), gTotal >= 0 ? clrLimeGreen : clrTomato, 12);
    Lbl("lock", x, y + 50, fl ? StringFormat("Kâr kilidi: AKTİF · en az %.0f USD korunuyor", InpLockProfit)
-                            : StringFormat("Kâr kilidi: %.0f USD'de devreye girer (%.2f USD kaldı)", InpLockProfit, MathMax(0.0, InpLockProfit - gTotal)),
+                            : StringFormat("Kâr kilidi: %.0f USD'de %.0f USD kilitlenir (%.2f USD kaldı)", InpProtectAt, InpLockProfit, MathMax(0.0, InpProtectAt - gTotal)),
        fl ? clrGold : clrSilver);
    Lbl("target", x, y + 68, StringFormat("Günlük hedef: %.0f USD'de tamamen durur (%.2f USD kaldı)", InpDailyTarget, MathMax(0.0, InpDailyTarget - gTotal)), clrSilver);
    int bw = w - 24;
@@ -372,11 +380,12 @@ void DrawPanel()
    Box("bar", x, y + 90, bw, 8, C'38,44,56');
    Box("fill", x, y + 90, (int)(bw * f), 8, fl ? clrGold : clrLimeGreen);
    Box("mark", x + (int)(bw * InpLockProfit / InpDailyTarget), y + 86, 2, 16, clrWhite);
+   Box("mark2", x + (int)(bw * InpProtectAt / InpDailyTarget), y + 86, 2, 16, clrGold);
    Lbl("pos", x, y + 108, OpenText(), gOpen > 0 ? clrWhite : clrGray);
    Lbl("cfg", x, y + 128, StringFormat("%d sembol (%s) | %s | %.2f lot | en fazla %d işlem", ArraySize(syms),
        ArraySize(syms) > 0 ? syms[0] + (ArraySize(syms) > 1 ? ",…" : "") : "-", EnumToString(InpTF), InpLots, InpMaxOpen), clrGray, 8);
    Lbl("msg", x, y + 146, gLastMsg == "" ? " " : gLastMsg, clrSilver, 8);
-   Lbl("help", x, y + 164, st == 0 ? "Durdurmak için sağ üstte DURDUR" : "Tekrar açmak için sağ üstte BAŞLAT", clrGray, 8);
+   Lbl("help", x, y + 164, st == 0 ? "Durdurmak için sağ üstte DURDUR" : (st == 3 ? "Yeni günde kendisi başlar (veya sağ üstte BAŞLAT)" : "Tekrar açmak için sağ üstte BAŞLAT"), clrGray, 8);
    ChartRedraw();
 }
 
@@ -453,7 +462,7 @@ bool CheckSymbol(int i)
 //--- MT5 olayları
 int OnInit()
 {
-   if(InpLockProfit <= 0 || InpDailyTarget <= InpLockProfit) { Print("Hata: InpDailyTarget > InpLockProfit > 0 olmalı"); return INIT_PARAMETERS_INCORRECT; }
+   if(InpLockProfit <= 0 || InpProtectAt < InpLockProfit || InpDailyTarget <= InpProtectAt) { Print("Hata: InpDailyTarget > InpProtectAt >= InpLockProfit > 0 olmalı"); return INIT_PARAMETERS_INCORRECT; }
 
    string key = StringFormat("OkiraForex_%I64d_%I64u_", AccountInfoInteger(ACCOUNT_LOGIN), InpMagic);
    gvLock = key + "kilit"; gvStart = key + "baslangic"; gvLockStart = key + "kilitbaslangic"; gvCloseAll = key + "hepsinikapat";
@@ -475,7 +484,7 @@ int OnInit()
       hAtr[i]  = iATR(syms[i], InpTF, InpAtrPeriod);
       lastBar[i] = iTime(syms[i], InpTF, 0);   // açılışta eski sinyale girmesin, yeni mumu beklesin
    }
-   PrintFormat("OkiraForex başladı: %d sembol, %s. Durum: %s", n, EnumToString(InpTF), LockState() == 0 ? "ÇALIŞIYOR" : "DURDU (BAŞLAT düğmesini bekliyor)");
+   PrintFormat("OkiraForex başladı: %d sembol, %s. Durum: %s", n, EnumToString(InpTF), LockState() == 0 ? "ÇALIŞIYOR" : (LockState() == 3 ? "DURDU (yeni günde kendisi devam eder)" : "DURDU (BAŞLAT düğmesini bekliyor)"));
    UpdateButton();
    EventSetTimer(1);
    return INIT_SUCCEEDED;

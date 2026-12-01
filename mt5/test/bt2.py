@@ -19,7 +19,7 @@ def load(s, start=None):
 
 BUF = 1.0
 
-def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None):
+def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None, protect=70):
     d = data if data is not None else load(sym, start)
     units = lots * CONTRACT.get(sym, 100000); sp = P["spread"] * SPREAD.get(sym, 0.00015)
     pos = None; trades = []; state = 0; floor_on = False; day = None; closed = 0.0; daily = {}; stats = dict(target=0, floorstop=0, floordays=0, skip=0)
@@ -32,7 +32,7 @@ def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None)
         dk = (t + pd.Timedelta(hours=2)).date()
         if dk != day:
             day = dk
-            if state == 1: state = 0; floor_on = False; closed = 0.0     # varsayım: kullanıcı ertesi gün BAŞLAT'a basar
+            if state == 1: state = 0; floor_on = False; closed = 0.0     # 50'ye gerileme: EA ertesi gün kendisi devam eder; 100 hedefi: kullanıcı ertesi gün BAŞLAT'a basar varsayımı
             elif pos is None or not floor_on: floor_on = False; closed = 0.0   # gün bitti: kâr cepte, sayaç sıfırlanır
         if state == 0 and pos is None and r.sig != 0 and r.atr1 > 0:
             dsl = P["sl"] * r.atr1
@@ -52,7 +52,7 @@ def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None)
             continue
         if mode == "new":
             if floor_on and closed + fl(worst) < floor: close(t, lvl(floor), "KILIT50"); state = 1; stats["floorstop"] += 1; continue
-            if not floor_on and closed + fl(best) >= floor:
+            if not floor_on and closed + fl(best) >= protect:
                 floor_on = True; stats["floordays"] += 1
             if floor_on:   # EA'daki ProtectFloor: SL kapanışta kâr 50+1 USD kalacak yere, fiyatın gerisinde kalıyorsa çekilir
                 ns = lvl(floor + BUF)
@@ -63,7 +63,7 @@ def run(sym, lots=0.05, mode="new", floor=50, target=100, start=None, data=None)
         if (best - pos["tp"]) * dr >= 0:
             close(t, pos["tp"], "TP")
             if mode == "new" and closed >= target: state = 1; stats["target"] += 1
-            elif mode == "new" and closed >= floor and not floor_on: floor_on = True; stats["floordays"] += 1
+            elif mode == "new" and closed >= protect and not floor_on: floor_on = True; stats["floordays"] += 1
     tr = pd.DataFrame(trades); dd = pd.Series(daily)
     eq = tr.pnl.cumsum() if len(tr) else pd.Series([0.0])
     ndays = len(set((t + pd.Timedelta(hours=2)).date() for t in d.index))

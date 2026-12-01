@@ -23,21 +23,23 @@
 
 Kurum sembolleri ek alıyorsa (`EURUSD.m`) `InpSuffix` = `.m` yazın.
 
-## Kâr kilidi (50 USD) ve günlük hedef (100 USD)
+## Kâr kilidi (70 → 50 USD) ve günlük hedef (100 USD)
 Günlük kâr = bugün kapanan işlemler + açık işlemin anlık kârı (sadece bu EA).
-- **50 USD'ye ulaşınca (`InpLockProfit`):** 50 USD kilitlenir, bot **işlem açmaya devam eder**.
-  - Açık işlemin zarar durdur seviyesi, kapanırsa günlük kâr 50 USD'de kalacak yere çekilir.
+- **70 USD'ye ulaşınca (`InpProtectAt`):** 50 USD kilitlenir (`InpLockProfit`), bot **işlem açmaya devam eder**.
+  - Açık işlemin zarar durdur seviyesi, kapanırsa günlük kâr 50 USD'de kalacak yere çekilir. 50 ile 70 arasındaki fark işleme hareket alanı bırakır, böylece kâr 100'e doğru büyüyebilir.
   - Yeni işlemlerin zarar durdur seviyesi, zararda kapansa bile günlük kâr 50'nin altına inmeyecek yere konur. Bu seviye çok yakın olacaksa (ATR'nin yarısından az) o işlem açılmaz.
-  - Kâr 50'ye geri inerse tüm işlemler kapanır ve sistem durur.
+  - Kâr 50'ye geri inerse tüm işlemler kapanır ve o gün yeni işlem açılmaz. **Ertesi gün bot kendiliğinden devam eder.**
+- **70'e ulaşmadan önce** koruma yoktur: o güne kadar normal işlem günü gibi davranır.
 - **100 USD'ye ulaşınca (`InpDailyTarget`):** tüm işlemler kapanır, sistem **tamamen durur**.
-- 50 kilitli günün sonunda işlem açık değilse kâr cepte kalır, ertesi gün sayaç sıfırdan başlar ve bot çalışmaya devam eder.
+- Koruma aktif günün sonunda işlem açık değilse kâr cepte kalır, ertesi gün sayaç sıfırdan başlar.
 - Fiyat aniden boşluk yaparsa (haber, hafta sonu açılışı) zarar durdur seviyesinden daha kötü fiyattan kapanabilir; bu durumda kâr 50'nin biraz altında kalabilir.
 - Hesap para birimi USD olmalı.
 
 ## Manuel açılış
-- 100 USD'de veya 50'ye geri dönüşte durduktan sonra **kendiliğinden başlamaz**: ertesi gün, MT5 yeniden açılsa bile kapalı kalır.
+- 100 USD hedefinde durduktan sonra **kendiliğinden başlamaz**: ertesi gün, MT5 yeniden açılsa bile kapalı kalır.
 - Tekrar açmak için grafiğin sağ üstündeki yeşil **BAŞLAT** düğmesine basıp **Evet** deyin. Kâr sayacı o andan itibaren sıfırdan başlar.
 - Çalışırken kırmızı **DURDUR** düğmesiyle elle de durdurabilirsiniz (açık işlemler kapanmaz).
+- **Strateji Test Aracı'nda** kimse BAŞLAT'a basamadığı için, sadece test aracında 100 hedefinden sonraki gün BAŞLAT'a basılmış sayılır. Canlı/demo hesapta bu olmaz.
 
 ## Paneller
 - **MT5 grafik paneli** (sol üst): durum, günlük kâr, 50 kilidi aktif mi, 100 hedefe kalan, ilerleme çubuğu, açık işlem (kâr, SL, TP) ve son mesaj.
