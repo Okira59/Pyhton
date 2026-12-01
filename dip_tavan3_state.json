@@ -108,6 +108,24 @@
    "open_t": 1796093100,
    "pct": 0.194,
    "reason": "+7 pip kilit (zirve +8.4 pip)"
+  },
+  {
+   "t": 1796137200,
+   "kind": "SINYAL",
+   "dir": 1,
+   "price": 3651.64
+  },
+  {
+   "t": 1796137260,
+   "kind": "KAPAT",
+   "dir": 1,
+   "entry": 3651.64,
+   "exit": 3646.64,
+   "pips": -5.0,
+   "usd": -15.9,
+   "open_t": 1796137200,
+   "pct": -0.137,
+   "reason": "-5 pip zarar durdur"
   }
  ],
  "position": null
