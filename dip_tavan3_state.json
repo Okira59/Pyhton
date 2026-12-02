@@ -168,14 +168,19 @@
    "kind": "SINYAL",
    "dir": -1,
    "price": 3645.25
+  },
+  {
+   "t": 1796222100,
+   "kind": "KAPAT",
+   "dir": -1,
+   "entry": 3645.25,
+   "exit": 3650.25,
+   "pips": -5.0,
+   "usd": -15.9,
+   "open_t": 1796221800,
+   "pct": -0.137,
+   "reason": "-5 pip zarar durdur"
   }
  ],
- "position": {
-  "t": 1796221800,
-  "dir": -1,
-  "entry": 3645.25,
-  "sl": 3650.25,
-  "peak": 0.6,
-  "lock": false
- }
+ "position": null
 }
