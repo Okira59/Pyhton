@@ -144,6 +144,24 @@
    "open_t": 1796192100,
    "pct": -0.139,
    "reason": "-5 pip zarar durdur"
+  },
+  {
+   "t": 1796217300,
+   "kind": "SINYAL",
+   "dir": -1,
+   "price": 3634.87
+  },
+  {
+   "t": 1796217360,
+   "kind": "KAPAT",
+   "dir": -1,
+   "entry": 3634.87,
+   "exit": 3639.87,
+   "pips": -5.0,
+   "usd": -15.9,
+   "open_t": 1796217300,
+   "pct": -0.138,
+   "reason": "-5 pip zarar durdur"
   }
  ],
  "position": null
