@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OkiraForex · MT5 Botu</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<link rel="stylesheet" href="style.css">
+<style>
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .kv div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .kv b { display: block; font-size: 17px; }
+  #eq { height: 260px; } #rsi { height: 140px; }
+  .rules li { margin: 4px 0; }
+  .gold { color: var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <h1>OkiraForex · MT5 Botu</h1>
+  <div><span class="price" id="price">–</span> <span class="muted small" id="candle"></span></div>
+  <nav>
+    <a href="index.html">Altın Sinyal</a>
+    <a href="dip-tavan.html">Dip-Tavan</a>
+    <a href="dip-tavan2.html">Dip-Tavan 2</a>
+    <a href="dip-tavan3.html">Dip-Tavan 3</a>
+    <a href="futures.html">Futures</a>
+    <a href="forex.html" class="active">MT5 Forex</a>
+    <a href="bitget.html">Bitget Hesabı</a>
+  </nav>
+  <div class="muted small" style="margin-left:auto;text-align:right">
+    Canlı fiyat: Bitget TradFi XAUUSD 1s · 10 sn'de bir<br>
+    Test verisi güncelleme: <span id="updated">–</span>
+  </div>
+</header>
+<div id="error"></div>
+<main>
+  <section class="card wide">
+    <h2>XAUUSD 1 saatlik <span class="muted small"><span style="color:#3b82f6">EMA 50</span> · <span style="color:#f59e0b">EMA 200</span> · ▲▼ geriye dönük testteki girişler</span></h2>
+    <div id="chart"></div>
+    <div class="osc-title">RSI (14) · AL 40 / SAT 60</div>
+    <div id="rsi"></div>
+  </section>
+
+  <section class="card">
+    <h2>Şu anki durum <span class="muted small">son kapanan mum</span></h2>
+    <div class="kv" id="now"></div>
+    <div id="sig" class="result neutral">–</div>
+  </section>
+
+  <section class="card">
+    <h2>Ayarlar ve kâr kilidi</h2>
+    <div class="kv" id="cfg"></div>
+    <ul class="rules small">
+      <li><b>Yön:</b> EMA50 &gt; EMA200 ise sadece AL, altındaysa sadece SAT.</li>
+      <li><b>Giriş:</b> AL için RSI 40'ı yukarı, SAT için 60'ı aşağı kesmeli. Aynı anda tek işlem.</li>
+      <li><b>50 USD kilidi:</b> Günlük kâr 50 USD'ye ulaşınca 50 kilitlenir: açık işlemin zarar durdur seviyesi 50'yi koruyacak yere çekilir, yeni işlemlerin zarar durdur seviyesi kârı 50 altına düşürmeyecek kadar yakın konur.</li>
+      <li><b>100 USD hedefi:</b> Toplam 100 USD olunca tüm işlemler kapanır, sistem tamamen durur. Kâr 50'ye geri inerse de kapanır ve durur.</li>
+      <li><b>Manuel açılış:</b> Durduktan sonra sadece MT5 grafiğindeki BAŞLAT düğmesiyle açılır.</li>
+    </ul>
+  </section>
+
+  <section class="card wide">
+    <h2>Geriye dönük test <span class="muted small" id="bt-range"></span></h2>
+    <div class="kv" id="bt"></div>
+    <h3>Kümülatif kâr (USD, günlük)</h3>
+    <div id="eq"></div>
+  </section>
+
+  <section class="card">
+    <h2>Aylık sonuç</h2>
+    <div class="scroll"><table id="mo"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Son işlemler</h2>
+    <div class="scroll"><table id="tr"></table></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Karşılaştırma <span class="muted small">0,05 lot · aynı anda tek işlem</span></h2>
+    <div class="scroll"><table id="var"></table></div>
+  </section>
+
+  <p class="muted small wide">Bu sayfa MT5 hesabınıza bağlı değildir; botun hesabınızdaki gerçek durumu MT5 grafiğindeki paneldedir.
+  Test, botun kurallarının Python ile geçmiş fiyatlara uygulanmasıdır (makas dahil; swap ve komisyon hariç). Her durmadan sonra ertesi gün BAŞLAT'a basıldığı varsayılmıştır.
+  Geçmiş sonuç gelecekte kâr garantisi değildir; önce demo hesapta deneyin. Yatırım tavsiyesi değildir.</p>
+</main>
+<script src="common.js"></script>
+<script>
+const usd = v => (v >= 0 ? "+" : "−") + fmt(Math.abs(v), 2) + " USD";
+const cls = v => v >= 0 ? "green" : "red";
+const kv = (k, v, c = "") => `<div><span class="muted small">${k}</span><b class="${c}">${v}</b></div>`;
+const whyText = (w, p) => w === "HEDEF100" ? "Günlük hedef 100" : w === "TP" ? "Kâr al" : w === "SL" && p > 0 ? "Kilit (50 korundu)" : "Zarar durdur";
+let bt = null, fxc, cs, e50, e200, rc, rs;
+
+function setupCharts() {
+  fxc = LightweightCharts.createChart($("chart"), chartOpts());
+  cs = fxc.addCandlestickSeries({ upColor: "#22c55e", downColor: "#ef4444", wickUpColor: "#22c55e", wickDownColor: "#ef4444", borderVisible: false });
+  e50 = fxc.addLineSeries({ color: "#3b82f6", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+  e200 = fxc.addLineSeries({ color: "#f59e0b", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+  rc = LightweightCharts.createChart($("rsi"), chartOpts());
+  rs = rc.addLineSeries({ color: "#a78bfa", lineWidth: 1.5, priceLineVisible: false });
+  for (const [v, c] of [[60, "#ef4444"], [40, "#22c55e"]]) rs.createPriceLine({ price: v, color: c, lineWidth: 1, lineStyle: 2, title: "" });
+  rs.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+  let syncing = false;
+  [fxc, rc].forEach(src => src.timeScale().subscribeVisibleLogicalRangeChange(r => {
+    if (syncing || !r) return; syncing = true;
+    [fxc, rc].forEach(c => c !== src && c.timeScale().setVisibleLogicalRange(r)); syncing = false;
+  }));
+}
+
+async function live() {
+  try {
+    const rows = await tradfiRows("XAUUSD", "1h"), c = rows.map(r => r[4]);
+    const ef = emaA(c, 50), es = emaA(c, 200), r = rsiA(c, 14);
+    const tr = rows.map((x, i) => i ? Math.max(x[2] - x[3], Math.abs(x[2] - rows[i - 1][4]), Math.abs(x[3] - rows[i - 1][4])) : x[2] - x[3]);
+    const atr = roll(tr, 14, mean);
+    const T = x => x + tzOffset, n = rows.length, k = n - 2;   // k = son kapanan mum
+    cs.setData(rows.map(x => ({ time: T(x[0]), open: x[1], high: x[2], low: x[3], close: x[4] })));
+    e50.setData(rows.map((x, i) => ({ time: T(x[0]), value: ef[i] })));
+    e200.setData(rows.map((x, i) => ({ time: T(x[0]), value: es[i] })));
+    rs.setData(rows.map((x, i) => r[i] === null ? { time: T(x[0]) } : { time: T(x[0]), value: r[i] }));
+    if (bt) {
+      const first = rows[0][0], hour = 3600;
+      cs.setMarkers(bt.trades.filter(t => t.et >= first).map(t => ({ time: T(t.et - t.et % hour), position: t.d === 1 ? "belowBar" : "aboveBar",
+        color: t.d === 1 ? "#22c55e" : "#ef4444", shape: t.d === 1 ? "arrowUp" : "arrowDown", text: t.d === 1 ? "AL" : "SAT" })));
+    }
+    $("price").textContent = "$" + fmt(c[n - 1]);
+    $("candle").textContent = "canlı · " + new Date().toLocaleTimeString("tr-TR");
+    const up = ef[k] > es[k], buy = up && r[k - 1] < 40 && r[k] >= 40, sell = !up && r[k - 1] > 60 && r[k] <= 60;
+    const lots = bt ? bt.config.lots : 0.05, usdPer = lots * 100;
+    $("now").innerHTML = kv("Trend (EMA50/200)", up ? "YUKARI · sadece AL" : "AŞAĞI · sadece SAT", up ? "green" : "red")
+      + kv("RSI (14)", fmt(r[k], 1) + (up ? " · AL için 40'ı yukarı kesmeli" : " · SAT için 60'ı aşağı kesmeli"))
+      + kv("ATR (14)", "$" + fmt(atr[k]))
+      + kv(`Zarar durdur (${fmt(lots, 2)} lot)`, "$" + fmt(atr[k] * 1.0) + " ≈ " + fmt(atr[k] * 1.0 * usdPer, 0) + " USD", "red")
+      + kv(`Kâr al (${fmt(lots, 2)} lot)`, "$" + fmt(atr[k] * 2.0) + " ≈ " + fmt(atr[k] * 2.0 * usdPer, 0) + " USD", "green");
+    const s = $("sig");
+    s.className = "result " + (buy ? "buy" : sell ? "sell" : "neutral");
+    s.textContent = buy ? "🟢 Son mumda AL sinyali" : sell ? "🔴 Son mumda SAT sinyali" : "⚪ Sinyal yok · bot bekliyor";
+    $("error").style.display = "none";
+  } catch (e) { $("error").textContent = "Canlı fiyat alınamadı: " + e.message; $("error").style.display = "block"; }
+}
+
+function renderBt(x) {
+  bt = x; const c = x.config, s = x.summary;
+  $("updated").textContent = new Date(Date.parse(x.updated)).toLocaleString("tr-TR");
+  $("cfg").innerHTML = kv("Sembol · zaman", `${c.symbol} · ${c.tf}`) + kv("Lot", fmt(c.lots, 2)) + kv("EMA · RSI", `${c.ema} · ${c.rsi}`)
+    + kv("SL · TP", `ATR×${fmt(c.sl_atr, 1)} · ATR×${fmt(c.tp_atr, 1)}`) + kv("Kâr kilidi", c.lock + " USD", "gold") + kv("Günlük hedef", c.target + " USD", "green");
+  $("bt-range").textContent = `${s.start} → bugün · ${s.days} işlem günü · Bitget XAUUSD (MT5 fiyatı)`;
+  $("bt").innerHTML = kv("Net kâr", usd(s.pnl), cls(s.pnl)) + kv("İşlem", `${s.trades} (günde ${fmt(s.per_day, 2)})`) + kv("Kazanan", fmt(s.win, 1) + "%")
+    + kv("En büyük düşüş", usd(-s.maxdd), "red") + kv("100 USD hedef günü", s.days_100) + kv("50+ USD kapanan gün", s.days_ge50)
+    + kv("Zararlı gün", s.loss_days, "red") + kv("En kötü gün", usd(s.worstday), "red");
+  const ec = LightweightCharts.createChart($("eq"), chartOpts({ timeScale: { timeVisible: false } }));
+  ec.addBaselineSeries({ baseValue: { type: "price", price: 0 }, priceLineVisible: false }).setData(x.equity.map(([d, v]) => ({ time: d, value: v })));
+  ec.timeScale().fitContent();
+  $("mo").innerHTML = "<tr><th>Ay</th><th>İşlem</th><th>Sonuç</th></tr>" + x.monthly.slice().reverse()
+    .map(([m, v, n]) => `<tr><td>${m}</td><td>${n}</td><td class="${cls(v)}"><b>${usd(v)}</b></td></tr>`).join("");
+  $("tr").innerHTML = "<tr><th>Giriş</th><th>Yön</th><th>Fiyat</th><th>Çıkış</th><th>Sonuç</th></tr>" + x.trades.slice().reverse().slice(0, 60)
+    .map(t => `<tr><td>${dt(t.et)}</td><td>${side(t.d)}</td><td>${fmt(t.e)} → ${fmt(t.x)}</td><td class="small">${whyText(t.why, t.pnl)}</td><td class="${cls(t.pnl)}"><b>${usd(t.pnl)}</b></td></tr>`).join("");
+  $("var").innerHTML = "<tr><th>Ayar / veri</th><th>Başlangıç</th><th>İşlem/gün</th><th>Kazanan</th><th>Net</th><th>En büyük düşüş</th><th>100 USD günü</th></tr>" + x.variants
+    .map(v => `<tr><td>${v.name}</td><td>${v.start}</td><td>${fmt(v.per_day, 2)}</td><td>${fmt(v.win, 1)}%</td><td class="${cls(v.pnl)}"><b>${usd(v.pnl)}</b></td><td>${usd(-v.maxdd)}</td><td>${v.days_100}</td></tr>`).join("");
+}
+
+setupCharts();
+load("okiraforex").then(renderBt).catch(e => { $("error").textContent = "Test verisi alınamadı: " + e.message; $("error").style.display = "block"; }).finally(live);
+setInterval(live, LIVE_MS);
+</script>
+</body>
+</html>
