@@ -1,13 +1,8 @@
 {
  "start_t": 1794339900,
- "last_t": 1796293800,
- "balance": 141.8,
- "open": {
-  "t": 1796293800,
-  "dir": -1,
-  "entry": 3717.39,
-  "lot": 0.01
- },
+ "last_t": 1796295600,
+ "balance": 126.5,
+ "open": null,
  "trades": [
   {
    "t": 1794356100,
@@ -368,6 +363,18 @@
    "reason": "-15 pip zarar durdur",
    "pnl": -15.3,
    "balance": 141.8
+  },
+  {
+   "t": 1796293800,
+   "dir": -1,
+   "entry": 3717.39,
+   "lot": 0.01,
+   "close_t": 1796295600,
+   "exit": 3732.39,
+   "pips": -15.0,
+   "reason": "-15 pip zarar durdur",
+   "pnl": -15.3,
+   "balance": 126.5
   }
  ]
 }
