@@ -218,23 +218,10 @@ def _coin(sym: str) -> str:
 
 def _open_text(sym: str, dp: int, row: pd.Series, d: int) -> str:
     act, sl = levels(d, row["Close"])
-    lines = [f"{'🟢⚠️🟢' if d == 1 else '🔴⚠️🔴'} FUTURES – {_coin(sym)} {'LONG' if d == 1 else 'SHORT'} AÇ ({LEVERAGE:g}x)",
-             f"Bitget {sym}  |  {row['close_time']:%Y-%m-%d %H:%M} UTC",
-             f"Isolated · teminat ${MARGIN_USD:g} · pozisyon ${MARGIN_USD * LEVERAGE:g}",
-             f"Giriş fiyatı: {row['Close']:.{dp}f}",
-             f"Zarar durdur (-%{SL_ROE:g} = -${usd(SL_ROE):.2f}): {sl:.{dp}f}",
-             f"🛑 Girişte Bitget'e stop emri koyun: {sl:.{dp}f}",
-             f"İz süren stop: kâr +%{TRAIL_START_ROE:g} (+${usd(TRAIL_START_ROE):.2f}) olunca devreye girer: {act:.{dp}f}",
-             f"Sabit hedef yok; kademeli takip: stop en yüksek kârın %{TRAIL_GAP_ROE:g} ROE gerisinden başlar, "
-             f"kâr her %{1 / TRAIL_STEP:g} arttıkça mesafe 1 puan daralır (en az %{TRAIL_MIN_ROE:g}).",
-             *([f"BTC filtresi: BTC 1s grafikte EMA{BTC_EMA}'nin {'üstünde (yükseliş)' if d == 1 else 'altında (düşüş)'}"]
-               if BTC_FILTER else []),
-             f"💡 Limit emirle girin ({row['Close']:.{dp}f}); piyasa emrine göre ücret ~%60 daha düşük.", ""]
-    for n in TIMEFRAMES:
-        agree = [c for c in CHECKS if int(row[f"{c}_{n}"]) == d]
-        lines.append(f"{n:<5} {int(row[f'score_{n}']):+d}/{len(CHECKS)}  {', '.join(agree) if agree else '-'}")
-    lines += ["", "👉 Kontrol edin, girmek isteyen varsa girebilir."]
-    return "\n".join(lines)
+    return "\n".join([f"{'🟢⚠️🟢' if d == 1 else '🔴⚠️🔴'} FUTURES – {_coin(sym)} {'LONG' if d == 1 else 'SHORT'} AÇ ({LEVERAGE:g}x)",
+                      f"Giriş fiyatı: {row['Close']:.{dp}f}",
+                      f"Zarar durdur: {sl:.{dp}f}",
+                      f"Kar al : {act:.{dp}f}"])
 
 
 def _close_text(sym: str, dp: int, pos: dict, row: pd.Series, exit_price: float, reason: str) -> str:
@@ -470,6 +457,25 @@ def _daily_text(day: str, c: dict, results: dict, state: dict) -> str:
     return "\n".join(lines)
 
 
+def _week_start(t) -> pd.Timestamp:
+    d = pd.Timestamp(t).tz_convert(REPORT_TZ).normalize()
+    return d - pd.Timedelta(days=d.weekday())
+
+
+def _weekly_text(start: pd.Timestamp, state: dict) -> str:
+    end = start + pd.Timedelta(days=7)
+    t0, t1 = dashboard.ts(start), dashboard.ts(end)
+    rows = [c for c in state.get("closed", []) if t0 <= c["t"] < t1]
+    win = [c["usd"] for c in rows if c["usd"] > 0]
+    loss = [c["usd"] for c in rows if c["usd"] <= 0]
+    return "\n".join([f"📅 HAFTALIK KÂR/ZARAR – Futures",
+                      f"{start:%d.%m.%Y} Pazartesi – {end - pd.Timedelta(days=1):%d.%m.%Y} Pazar", "",
+                      f"Kapanan işlem: {len(rows)}",
+                      f"✅ Kârlı: {len(win)} işlem  +{sum(win):.2f}$",
+                      f"❌ Zararlı: {len(loss)} işlem  {sum(loss):.2f}$", "",
+                      f"Kâr − Zarar = Kazanç: {sum(win):.2f}$ − {-sum(loss):.2f}$ = {sum(win) + sum(loss):+.2f}$"])
+
+
 def _send_private(text: str):
     """Yalnızca özel sohbete gönderir (kanala değil): Bitget hesap bildirimleri."""
     if not (bot.TELEGRAM_TOKEN and bot.TELEGRAM_CHAT_ID):
@@ -563,6 +569,14 @@ def check_and_notify(send: bool = True):
         if send:
             send_telegram(text)
     state["daily"].setdefault(today, _new_day())
+    week = _week_start(now)
+    sent = pd.Timestamp(state.setdefault("week_sent", week.isoformat()))
+    if sent < week:
+        text = _weekly_text(week - pd.Timedelta(days=7), state)
+        print(f"\n{text}")
+        if send:
+            send_telegram(text)
+        state["week_sent"] = week.isoformat()
     ref = results.get("BTCUSDT")
     if send and ref is not None and status_due(state, ref["close_time"].iloc[-1]):
         send_telegram(_status_text(results, state))
