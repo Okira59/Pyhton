@@ -23,8 +23,11 @@ input double          InpSlAtr       = 1.0;       // Zarar durdur = ATR x bu
 input double          InpTpAtr       = 2.0;       // Kâr al = ATR x bu
 input int             InpMaxOpen     = 1;         // Aynı anda en fazla kaç işlem (tüm semboller toplamı). 1 = açık işlem kapanmadan yenisi açılmaz
 input double          InpLockProfit  = 50;        // Korunan kâr (USD): koruma başlayınca günlük kâr bunun altına düşmez
-input double          InpProtectAt   = 70;        // Koruma başlangıcı (USD): günlük kâr buna ulaşınca 50 USD kilitlenir, işlemler devam eder
+input double          InpProtectAt   = 50;        // Koruma başlangıcı (USD): günlük kâr buna ulaşınca InpLockProfit kilitlenir, işlemler devam eder
 input double          InpDailyTarget = 100;       // Günlük hedef (USD): ulaşınca tüm işlemler kapanır, sistem tamamen durur (BAŞLAT bekler)
+input bool            InpWeekendClose      = true; // Hafta kapanışı: Cuma son seans bitmeden tüm işlemleri kapat, hafta sonuna işlem taşıma
+input int             InpWeekendCloseMin   = 30;   // Cuma kapanışından kaç dakika önce açık işlemler kapatılsın
+input int             InpWeekendNoEntryMin = 180;  // Cuma kapanışından kaç dakika önce yeni işlem açılmasın
 input ulong           InpMagic       = 590100;    // Magic number (diğer EA/elle işlemlerden ayırır)
 input int             InpSlippage    = 30;        // İzin verilen kayma (point)
 //===================================================================
@@ -122,6 +125,36 @@ double OpenProfit(int &count)
       count++;
    }
    return sum;
+}
+
+int WeekEndSec(string s)   // Cuma son işlem seansının bitişi (gün başından saniye)
+{
+   datetime from, to;
+   int end = 0;
+   for(uint k = 0; SymbolInfoSessionTrade(s, FRIDAY, k, from, to); k++) end = MathMax(end, (int)MathMin((long)to, 86400));
+   return end > 0 ? end : 86400;
+}
+
+bool NearWeekClose(string s, int minutes)
+{
+   if(!InpWeekendClose) return false;
+   MqlDateTime t;
+   TimeToStruct(TimeTradeServer(), t);
+   return t.day_of_week == FRIDAY && t.hour * 3600 + t.min * 60 + t.sec >= WeekEndSec(s) - minutes * 60;
+}
+
+void WeekendClose()
+{
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      ulong t = PositionGetTicket(i);
+      if(t == 0 || PositionGetInteger(POSITION_MAGIC) != (long)InpMagic) continue;
+      string ps = PositionGetString(POSITION_SYMBOL);
+      if(!NearWeekClose(ps, InpWeekendCloseMin) || !NewTickSinceFail(ps)) continue;
+      trade.SetTypeFillingBySymbol(ps);
+      if(trade.PositionClose(t)) Notify(StringFormat("%s hafta kapanışı: işlem #%I64u kapatıldı, hafta sonuna açık işlem kalmadı", ps, t));
+      else { MarkFail(ps); PrintFormat("Hafta kapanışı: #%I64u kapatılamadı: %s", t, trade.ResultRetcodeDescription()); }
+   }
 }
 
 void CloseAll(string why)
@@ -242,9 +275,9 @@ void CheckDailyLock()
 {
    Totals();
    if(gOpen == 0 && GlobalVariableCheck(gvLockStart) && DayStart() > (datetime)GlobalVariableGet(gvLockStart)
-      && (LockState() == 3 || (LockState() == 1 && MQLInfoInteger(MQL_TESTER))))
-   {   // korunan kâra gerileme: ertesi gün devam. Test aracında günlük hedeften sonra da her gün BAŞLAT'a basılmış sayılır
-      Unlock(LockState() == 3 ? "yeni gün: kendiliğinden devam ediyor" : "test aracı: yeni gün, BAŞLAT'a basılmış sayıldı");
+      && (LockState() == 3 || (LockState() == 1 && (MQLInfoInteger(MQL_TESTER) || TerminalInfoInteger(TERMINAL_VPS)))))
+   {   // korunan kâra gerileme: ertesi gün devam. Test aracında ve MQL5 VPS'te (düğmeye basılamaz) günlük hedeften sonra da her gün BAŞLAT'a basılmış sayılır
+      Unlock(LockState() == 3 ? "yeni gün: kendiliğinden devam ediyor" : (MQLInfoInteger(MQL_TESTER) ? "test aracı: yeni gün, BAŞLAT'a basılmış sayıldı" : "VPS: yeni gün, BAŞLAT'a basılmış sayıldı"));
       Totals();
    }
    if(LockState() == 0)
@@ -412,6 +445,7 @@ bool CheckSymbol(int i)
    lastBar[i] = bar;   // sadece kapanmış mumda bir kez karar ver
 
    if(LockState() != 0 || CountOpen() >= InpMaxOpen || HasPosition(s) || atr <= 0) return false;
+   if(NearWeekClose(s, InpWeekendNoEntryMin)) return false;   // hafta kapanışına az kaldı
    bool hedging = AccountInfoInteger(ACCOUNT_MARGIN_MODE) == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
    if(!hedging && PositionSelect(s)) return false;   // netting hesapta başka işlemin pozisyonunu değiştirmesin
 
@@ -493,6 +527,7 @@ int OnInit()
       hAtr[i]  = iATR(syms[i], InpTF, InpAtrPeriod);
       lastBar[i] = iTime(syms[i], InpTF, 0);   // açılışta eski sinyale girmesin, yeni mumu beklesin
    }
+   if(InpWeekendClose) PrintFormat("Hafta kapanışı: Cuma %02d:%02d (sunucu) kapanışından %d dk önce işlemler kapanır, %d dk önce yeni işlem açılmaz", WeekEndSec(syms[0]) / 3600, WeekEndSec(syms[0]) % 3600 / 60, InpWeekendCloseMin, InpWeekendNoEntryMin);
    PrintFormat("OkiraForex başladı: %d sembol, %s. Durum: %s", n, EnumToString(InpTF), LockState() == 0 ? "ÇALIŞIYOR" : (LockState() == 3 ? "DURDU (yeni günde kendisi devam eder)" : "DURDU (BAŞLAT düğmesini bekliyor)"));
    UpdateButton();
    EventSetTimer(1);
@@ -510,6 +545,7 @@ void OnDeinit(const int reason)
 void OnTimer()
 {
    CheckDailyLock();
+   WeekendClose();
    for(int i = 0; i < ArraySize(syms); i++) CheckSymbol(i);
 }
 
