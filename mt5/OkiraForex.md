@@ -7,10 +7,10 @@
 - **Giriş:** AL = RSI(14) 40'ı aşağıdan yukarı keser; SAT = RSI(14) 60'ı yukarıdan aşağı keser.
 - **Çıkış:** Zarar durdur = ATR(14) × 1; Kâr al = ATR(14) × 2.
 - Karar sadece kapanmış mumda verilir.
-- **Varsayılan:** sadece XAUUSD (altın), 1 saatlik (H1), 0,05 lot. Ortalama 2 günde 1 işlem açar. Geriye dönük testte en sağlam sonuç bu ayarla çıktı; döviz paritelerinde bu kurallar zarar etti.
+- **Varsayılan:** sadece XAUUSD (altın), 1 saatlik (H1), 0,01 lot (kasa büyüyünce `InpLots` ile artırın). Ortalama 2 günde 1 işlem açar. Geriye dönük testte en sağlam sonuç bu ayarla çıktı; döviz paritelerinde bu kurallar zarar etti.
 - Günde 1–2 işlem isterseniz `InpTF` = M15 seçin; testte kârlı çıktı ama makas iki katına çıkınca zarara döndü.
 - **Aynı anda tek işlem** (`InpMaxOpen` = 1): bir işlem açıkken başka sembolde sinyal gelse bile yeni işlem açılmaz; açık işlem kapanınca sıradaki sinyal beklenir.
-- **Lot:** 0,05 lot altında 1 USD fiyat hareketi = 5 USD.
+- **Lot:** 0,01 lot altında 1 USD fiyat hareketi = 1 USD (0,05 lotta 5 USD).
 
 ## Semboller
 | `InpSymbols` | Anlamı |

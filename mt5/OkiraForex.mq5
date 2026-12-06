@@ -12,7 +12,7 @@
 input string          InpSymbols     = "XAUUSD";   // Semboller: virgüllü liste | * = Piyasa Gözlemi | FOREX = kurumdaki tüm döviz+metal
 input string          InpSuffix      = "";        // Kurum sembol eki (ör. .m, -pro). Yoksa boş
 input ENUM_TIMEFRAMES InpTF          = PERIOD_H1; // Zaman dilimi
-input double          InpLots        = 0.05;      // Lot (her işlem)
+input double          InpLots        = 0.01;      // Lot (her işlem)
 input int             InpEmaFast     = 50;        // Hızlı EMA
 input int             InpEmaSlow     = 200;       // Yavaş EMA
 input int             InpRsiPeriod   = 14;        // RSI periyodu
