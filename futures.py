@@ -153,7 +153,7 @@ def directions(df: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame({
         "EMA": dirn((e_fast > e_slow) & (c > e_fast), (e_fast < e_slow) & (c < e_fast)),
         "BOLLINGER": dirn((c > mid) & (c < up), (c < mid) & (c > low)),
-        "RSI": dirn((r > 50) & (r < 70), (r < 50) & (r > 30)),
+        "RSI": dirn(r > 50, r < 50),
         "STOCHRSI": dirn(stoch_buy(k), stoch_sell(k)),
         "MACD": dirn(m > sig, m < sig),
         "HACIM": dirn(vol_hi & (c > o), vol_hi & (c < o)),

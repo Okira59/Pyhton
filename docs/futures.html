@@ -110,7 +110,7 @@ function futDirs(rows) {
   return [
     dirOfBools(I.e9[i] > I.e21[i] && C > I.e9[i], I.e9[i] < I.e21[i] && C < I.e9[i]),
     dirOfBools(C > I.mid[i] && C < I.up[i], C < I.mid[i] && C > I.lo[i]),
-    dirOfBools(I.r[i] > 50 && I.r[i] < 70, I.r[i] < 50 && I.r[i] > 30),
+    dirOfBools(I.r[i] > 50, I.r[i] < 50),
     dirOfBools(stochBuy(I.k[i]), stochSell(I.k[i])),
     dirOfBools(I.m[i] > I.s[i], I.m[i] < I.s[i]),
     dirOfBools(volHi && C > o, volHi && C < o)];
