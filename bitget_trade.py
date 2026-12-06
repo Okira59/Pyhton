@@ -20,6 +20,7 @@ PRODUCT = "USDT-FUTURES"
 COIN = "USDT"
 KEYS = ("BITGET_API_KEY", "BITGET_API_SECRET", "BITGET_PASSPHRASE")
 DEMO = os.getenv("BITGET_DEMO", "1") != "0"
+MAX_LOSS_ROE = float(os.getenv("BITGET_MAX_LOSS_ROE", "15"))  # borsa stopu kaçarsa bot bu zararda hemen kapatır
 OPEN_MAX_AGE = pd.Timedelta(minutes=int(os.getenv("BITGET_OPEN_MAX_AGE_MIN", "10")))  # daha eski sinyallerde emir açılmaz
 
 
@@ -134,11 +135,11 @@ def set_stop(sym: str, d: int, sl: float, info: dict, hedge: bool):
     if existing:
         _request("POST", "/api/v2/mix/order/modify-tpsl-order",
                  body={"orderId": existing[0]["orderId"], "symbol": sym, "productType": PRODUCT, "marginCoin": COIN,
-                       "triggerPrice": price, "triggerType": "mark_price", "size": ""})
+                       "triggerPrice": price, "triggerType": "fill_price", "size": ""})
     else:
         _request("POST", "/api/v2/mix/order/place-tpsl-order",
                  body={"symbol": sym, "productType": PRODUCT, "marginCoin": COIN, "planType": "pos_loss",
-                       "triggerPrice": price, "triggerType": "mark_price", "holdSide": _hold(d, hedge)})
+                       "triggerPrice": price, "triggerType": "fill_price", "holdSide": _hold(d, hedge)})
 
 
 def close_position(sym: str, d: int, hedge: bool):
@@ -174,6 +175,24 @@ def sync(state: dict, now: pd.Timestamp, margin: float, leverage: float, max_ope
             ex.pop(sym)
             p["ex_skip"] = "borsada kapandı"
             notify(f"{tag} {sym} pozisyonu Bitget'te kapanmış (stop tetiklendi).")
+
+    # 1b) güvenlik: borsadaki zarar MAX_LOSS_ROE'yi geçtiyse (stop kaçtıysa) hemen kapat
+    for sym in list(ex):
+        e, lp = ex[sym], live.get(sym)
+        if not lp or not _f(lp.get("openPriceAvg")) or not _f(lp.get("markPrice")):
+            continue
+        r = (_f(lp["markPrice"]) / _f(lp["openPriceAvg"]) - 1) * 100 * e["dir"] * leverage
+        if r > -MAX_LOSS_ROE:
+            continue
+        try:
+            close_position(sym, e["dir"], hedge)
+        except BitgetError as err:
+            notify(f"⚠️ {tag} {sym} zararı -%{-r:.1f} ama pozisyon KAPATILAMADI: {err}. Lütfen Bitget'ten kontrol edin.")
+            continue
+        ex.pop(sym)
+        live.pop(sym)
+        sims[sym]["ex_skip"] = "zarar sınırı"
+        notify(f"⚠️ {tag} {sym} zararı -%{-r:.1f} ROE'ye ulaştı (borsa stopu çalışmadı), pozisyon hemen kapatıldı.")
 
     # 2) yeni açılan işlemler
     for sym, p in sims.items():
@@ -214,10 +233,13 @@ def sync(state: dict, now: pd.Timestamp, margin: float, leverage: float, max_ope
             continue
         p, signal = sims[sym], sims[sym]["entry"]
         e["fill"], p["signal_entry"], p["entry"] = fill, signal, fill
-        if not p.get("trail"):
-            p["peak"] = fill
-            if relevel:
-                p["act"], p["sl"] = map(float, relevel(p["dir"], fill))
+        if relevel:
+            act, sl = map(float, relevel(p["dir"], fill))
+            if not p.get("trail"):
+                p["peak"], p["act"], p["sl"] = fill, act, sl
+            else:  # iz süren stop zaten devredeyse, gerçek girişe göre zarar sınırından gevşek olamaz
+                p["sl"] = max(p["sl"], sl) if p["dir"] == 1 else min(p["sl"], sl)
+        e["sl"] = 0.0  # borsadaki stop bir sonraki adımda yeni fiyatla (son işlem fiyatı tetiklemeli) yazılır
         diff = (fill / signal - 1) * 100 * p["dir"]
         notify(f"{tag} {sym} dolum fiyatı {fmt_price(info[sym], fill)} (sinyal fiyatı {fmt_price(info[sym], signal)}, "
                f"fark %{diff:+.2f}). Bot kaydı ve stop bu fiyata göre ayarlandı.")

@@ -41,7 +41,7 @@ MIN_SCORE_HIGHER = int(os.getenv("MIN_SCORE_HIGHER", "4"))  # üst zaman dilimin
 MIN_HIGHER_TFS = int(os.getenv("MIN_HIGHER_TFS", "4"))      # 5 üst zaman diliminden en az bu kadarı onaylamalı
 
 LEVERAGE = float(os.getenv("LEVERAGE", "10"))
-SL_ROE = float(os.getenv("SL_ROE", "15"))  # ilk zarar durdur, kaldıraçlı % (10x'te fiyat %1,5)
+SL_ROE = float(os.getenv("SL_ROE", "13"))  # ilk zarar durdur tetikleme, kaldıraçlı % (10x'te fiyat %1,3); kaymayla en fazla ~%15
 TRAIL_START_ROE = float(os.getenv("TRAIL_START_ROE", "15"))  # kâr bu ROE'ye ulaşınca iz süren stop başlar
 TRAIL_GAP_ROE = float(os.getenv("TRAIL_GAP_ROE", "15"))      # stop, en yüksek kârın bu kadar ROE gerisinden başlar
 TRAIL_STEP = float(os.getenv("TRAIL_STEP", "0.5"))           # kâr her 1 ROE arttıkça takip mesafesi bu kadar daralır
