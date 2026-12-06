@@ -148,8 +148,9 @@ def close_position(sym: str, d: int, hedge: bool):
     _request("POST", "/api/v2/mix/order/close-positions", body=body)
 
 
-def sync(state: dict, now: pd.Timestamp, margin: float, leverage: float, max_open: int, notify) -> None:
-    """Botun (simülasyon) pozisyonlarını Bitget'e yansıtır: yeni işlemi açar, stopu günceller, kapananı kapatır."""
+def sync(state: dict, now: pd.Timestamp, margin: float, leverage: float, max_open: int, notify, relevel=None) -> None:
+    """Botun (simülasyon) pozisyonlarını Bitget'e yansıtır: yeni işlemi açar, stopu günceller, kapananı kapatır.
+    relevel(dir, entry) -> (iz süren başlangıç, zarar durdur): Bitget dolum fiyatına göre seviyeleri yeniden hesaplar."""
     ex = state.setdefault("exchange", {})
     sims = state["positions"]
     tag = f"[Bitget {mode_name()}]"
@@ -201,6 +202,25 @@ def sync(state: dict, now: pd.Timestamp, margin: float, leverage: float, max_ope
         ex[sym] = {"time": p["time"], "dir": p["dir"], "sl": p["sl"], "size": r["size"], "oid": r["oid"]}
         notify(f"{tag} {sym} {'LONG' if p['dir'] == 1 else 'SHORT'} açıldı: {r['size']} adet, "
                f"{leverage:g}x izole, zarar durdur {fmt_price(info[sym], p['sl'])}")
+
+    # 2b) bot pozisyonunu Bitget'teki gerçek dolum fiyatına eşitle (giriş, zarar durdur ve iz süren stop bu fiyattan)
+    if any(not e.get("fill") for e in ex.values()):
+        live = positions()
+    for sym, e in ex.items():
+        if e.get("fill") or sym not in live:
+            continue
+        fill = _f(live[sym].get("openPriceAvg"))
+        if fill <= 0:
+            continue
+        p, signal = sims[sym], sims[sym]["entry"]
+        e["fill"], p["signal_entry"], p["entry"] = fill, signal, fill
+        if not p.get("trail"):
+            p["peak"] = fill
+            if relevel:
+                p["act"], p["sl"] = map(float, relevel(p["dir"], fill))
+        diff = (fill / signal - 1) * 100 * p["dir"]
+        notify(f"{tag} {sym} dolum fiyatı {fmt_price(info[sym], fill)} (sinyal fiyatı {fmt_price(info[sym], signal)}, "
+               f"fark %{diff:+.2f}). Bot kaydı ve stop bu fiyata göre ayarlandı.")
 
     # 3) iz süren stop değiştiyse borsadaki stopu güncelle
     for sym, e in ex.items():

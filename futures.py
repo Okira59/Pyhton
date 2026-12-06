@@ -572,7 +572,7 @@ def check_and_notify(send: bool = True):
             if send:
                 _send_private(text)
         try:
-            bitget_trade.sync(state, now, MARGIN_USD, LEVERAGE, MAX_OPEN, bnotify)
+            bitget_trade.sync(state, now, MARGIN_USD, LEVERAGE, MAX_OPEN, bnotify, levels)
         except Exception as e:  # borsa hatası simülasyonu ve bildirimleri engellemesin
             print(f"Bitget senkronu yapılamadı: {type(e).__name__}: {e}")
     if all(os.getenv(k) for k in bitget_trade.KEYS):
