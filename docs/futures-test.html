@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Futures RSI Testi</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Futures RSI Testi · geçmiş veri</h1>
+  <nav><a href="futures.html">← Futures paneli</a></nav>
+  <div class="muted small" style="margin-left:auto;text-align:right">
+    <span id="period">–</span> · <span id="ncoin">–</span> coin<br>Test tarihi: <span id="updated">–</span>
+  </div>
+</header>
+<div id="error"></div>
+<main>
+  <section class="card wide">
+    <h2>Eski kural ile yeni kural karşılaştırması</h2>
+    <table id="t-sum"></table>
+    <p class="muted small" id="rules"></p>
+  </section>
+  <section class="card wide">
+    <h2>Bakiye eğrisi (kümülatif net $) <span class="muted small"><span style="color:#94a3b8">■ Eski: RSI 50–70 / 30–50</span> · <span style="color:#22c55e">■ Yeni: RSI &gt;50 / &lt;50</span></span></h2>
+    <div id="eq" style="height:320px"></div>
+  </section>
+  <section class="card wide">
+    <h2>Aylık net $</h2>
+    <div class="scroll"><table id="t-month"></table></div>
+  </section>
+  <section class="card wide">
+    <h2>Haftalık net $ <span class="muted small">(pazartesi–pazar, TR saati)</span></h2>
+    <div class="scroll"><table id="t-week"></table></div>
+  </section>
+  <section class="card">
+    <h2>Yeni kural · en kârlı 15 coin</h2>
+    <div class="scroll"><table id="t-best"></table></div>
+  </section>
+  <section class="card">
+    <h2>Yeni kural · en zararlı 15 coin</h2>
+    <div class="scroll"><table id="t-worst"></table></div>
+  </section>
+  <p class="muted small wide">Geçmiş veri testidir, gerçek emir açılmaz. Canlı Futures botunun kodu kullanılır: 6 gösterge, 6 zaman dilimi, BTC 1s EMA50 filtresi, -%15 ROE stop, +%20 ROE'de başlayan kademeli iz süren stop, $40 teminat, 10x, aynı anda en fazla 10 işlem. Tutarlar piyasa emri ücreti (giriş+çıkış ≈ $0,48) düşülmüş nettir; fonlama ve kayma dahil değildir. Geçmiş sonuç geleceği garanti etmez. Yatırım tavsiyesi değildir.</p>
+</main>
+<script src="common.js"></script>
+<script>
+const usd = v => `<span class="${v >= 0 ? "green" : "red"}">${v >= 0 ? "+" : "−"}$${fmt(Math.abs(v), 2)}</span>`;
+const NAMES = { eski: "Eski (RSI 50–70 / 30–50)", yeni: "Yeni (RSI >50 / <50)" };
+let eqChart;
+function render(x) {
+  $("updated").textContent = dt(x.generated);
+  $("period").textContent = `${new Date(x.from * 1000).toLocaleDateString("tr-TR")} – ${new Date(x.to * 1000).toLocaleDateString("tr-TR")}`;
+  $("ncoin").textContent = x.coins;
+  $("rules").textContent = x.note || "";
+  const V = x.variants, keys = ["eski", "yeni"];
+  const S = k => V[k].summary;
+  const row = (lab, fn) => `<tr><td>${lab}</td>${keys.map(k => `<td>${fn(S(k))}</td>`).join("")}</tr>`;
+  $("t-sum").innerHTML = `<tr><th></th>${keys.map(k => `<th>${NAMES[k]}</th>`).join("")}</tr>` +
+    row("İşlem sayısı", s => s.n) + row("LONG / SHORT", s => `${s.long} / ${s.short}`) +
+    row("Kârlı işlem oranı", s => `%${fmt(s.win, 0)}`) + row("Stopa takılan (-%15)", s => `%${fmt(s.stop, 0)}`) +
+    row("Kârlı işlemler toplamı", s => usd(s.gross_win)) + row("Zararlı işlemler toplamı", s => usd(s.gross_loss)) +
+    row("<b>Net kazanç</b>", s => `<b>${usd(s.net)}</b>`) + row("İşlem başı ortalama", s => usd(s.avg)) +
+    row("En büyük düşüş", s => usd(-s.dd)) + row("Kârlı ay sayısı", s => `${s.pos_months} / ${s.months}`);
+  const table = (el, key) => {
+    const ks = [...new Set(keys.flatMap(k => V[k][key].map(r => r[0])))].sort().reverse();
+    const get = (k, p) => V[k][key].find(r => r[0] === p);
+    $(el).innerHTML = `<tr><th>Dönem</th>${keys.map(k => `<th>${NAMES[k]}</th>`).join("")}<th>Fark</th></tr>` + ks.map(p => {
+      const a = get("eski", p), b = get("yeni", p), va = a ? a[2] : 0, vb = b ? b[2] : 0;
+      return `<tr><td>${p}</td><td>${usd(va)} <span class="muted small">(${a ? a[1] : 0})</span></td><td>${usd(vb)} <span class="muted small">(${b ? b[1] : 0})</span></td><td>${usd(vb - va)}</td></tr>`;
+    }).join("");
+  };
+  table("t-month", "monthly"); table("t-week", "weekly");
+  const coins = (el, list) => $(el).innerHTML = "<tr><th>Coin</th><th>İşlem</th><th>Kârlı %</th><th>Net</th></tr>" +
+    list.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>%${fmt(r[2], 0)}</td><td>${usd(r[3])}</td></tr>`).join("");
+  coins("t-best", V.yeni.coins.slice(0, 15)); coins("t-worst", V.yeni.coins.slice(-15).reverse());
+  if (!eqChart) {
+    eqChart = LightweightCharts.createChart($("eq"), { autoSize: true, layout: { background: { color: "transparent" }, textColor: "#cbd5e1" },
+      grid: { vertLines: { color: "#1f2937" }, horzLines: { color: "#1f2937" } }, timeScale: { timeVisible: true } });
+    eqChart.addLineSeries({ color: "#94a3b8", lineWidth: 2 }).setData(V.eski.equity.map(([t, v]) => ({ time: t + tzOffset, value: v })));
+    eqChart.addLineSeries({ color: "#22c55e", lineWidth: 2 }).setData(V.yeni.equity.map(([t, v]) => ({ time: t + tzOffset, value: v })));
+    eqChart.timeScale().fitContent();
+  }
+}
+load("futures_test").then(render).catch(e => $("error").textContent = "Veri yüklenemedi: " + e);
+</script>
+</body>
+</html>
