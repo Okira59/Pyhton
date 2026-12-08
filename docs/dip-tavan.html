@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dip-Tavan Botu</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header>
@@ -26,6 +26,7 @@
 </header>
 <div id="error"></div>
 <main>
+  <div id="perf" class="wide"></div>
   <section class="card wide">
     <h2>Fiyat grafiği (15dk) <span class="muted small">▲ AL (dip) · ▼ SAT (tavan)</span></h2>
     <div id="chart"></div>
@@ -53,7 +54,7 @@
   <p class="muted small wide">Fiyatlar Bitget TradFi XAUUSD (bid) mumlarıdır; forex kapalıyken (hafta sonu) mum yoktur.
   "Son 60 gün" tabloları geçmiş veriler üzerinde geriye dönük hesaplanmıştır; spread/komisyon dahil değildir. Yatırım tavsiyesi değildir.</p>
 </main>
-<script src="common.js"></script>
+<script src="common.js?v=2"></script>
 <script>
 // dip_tavan.py dip_top_scores ile aynı kurallar (son w mum)
 function dipTop(rows, w) {
@@ -102,6 +103,7 @@ startPage("dip_tavan", d => {
   if (d.trail_start) $("d-rule").textContent = `Kural: 15dk'da son ${d.lookback} mumda StochRSI 0/100 dahil en az ${d.min_score_15m}/6 gösterge; 30dk/45dk/1s'den en az ikisinde en az ${d.min_score_higher} onay. Zarar durdur −${d.sl_pips} pip. Kâr +${d.trail_start} pip olunca iz süren stop ${d.trail_gap} pip geriden başlar` + (d.trail_step ? `, kâr her ${1 / d.trail_step} pip arttıkça mesafe 1 pip daralır (en az ${d.trail_min}).` + (d.loss_start < d.sl_pips ? ` Zarar −${d.loss_start} pip olunca fiyat dipten ${d.loss_gap} pip toparlanırsa işlem kapanır; zarar derinleştikçe bu mesafe de daralır (en az ${d.loss_min})` : "") : "") + `; ters sinyal işlemi çevirir.`;
   $("d-stats").innerHTML = statsHtml(d.stats);
   $("d-hist").innerHTML = historyHtml(d.history);
+  Perf.render($("perf"), d.history.filter(e => e.kind === "KAPAT").map(e => ({ ...e, v: e.pips ?? e.dir * (e.exit - e.entry) / d.pip_size, sub: pct(e.pct) })), { unit: "pip" });
   renderChart(d, d.sl_pips);
 }, liveDip);
 </script>

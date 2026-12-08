@@ -75,13 +75,13 @@ function renderChart(x, sl) {
   if (!chart) {
     chart = LightweightCharts.createChart($("chart"), {
       autoSize: true,
-      layout: { background: { color: "#171b23" }, textColor: "#c9cedb" },
-      grid: { vertLines: { color: "#20252f" }, horzLines: { color: "#20252f" } },
-      timeScale: { timeVisible: true, secondsVisible: false },
-      rightPriceScale: { borderColor: "#262c38" },
+      layout: { background: { color: "#0b0e14" }, textColor: "#94a3b8" },
+      grid: { vertLines: { color: "#161c28" }, horzLines: { color: "#161c28" } },
+      timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#232b3b" },
+      rightPriceScale: { borderColor: "#232b3b" },
     });
     series = chart.addCandlestickSeries({
-      upColor: "#22c55e", downColor: "#ef4444", wickUpColor: "#22c55e", wickDownColor: "#ef4444", borderVisible: false,
+      upColor: "#00e676", downColor: "#ff5252", wickUpColor: "#00e676", wickDownColor: "#ff5252", borderVisible: false,
     });
   }
   const candles = x.candles;
@@ -131,10 +131,10 @@ function startPage(name, render, liveFn) {
 
 const chartOpts = extra => Object.assign({
   autoSize: true,
-  layout: { background: { color: "#171b23" }, textColor: "#c9cedb" },
-  grid: { vertLines: { color: "#20252f" }, horzLines: { color: "#20252f" } },
-  timeScale: { timeVisible: true, secondsVisible: false },
-  rightPriceScale: { borderColor: "#262c38", minimumWidth: 70 },
+  layout: { background: { color: "#0b0e14" }, textColor: "#94a3b8" },
+  grid: { vertLines: { color: "#161c28" }, horzLines: { color: "#161c28" } },
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#232b3b" },
+  rightPriceScale: { borderColor: "#232b3b", minimumWidth: 70 },
 }, extra);
 
 // Fiyat grafiğinin altında StochRSI ve MACD DEMA panelleri (zaman ekseni fiyat grafiğiyle senkron)
@@ -236,3 +236,184 @@ function oscRows(rows) {
   const num = (v, n) => v === null || isNaN(v) ? null : +v.toFixed(n);
   return rows.map((x, i) => [x[0], num(M.m[i], 3), num(M.s[i], 3), num(M.h[i], 3), num(S.k[i], 2), num(S.d[i], 2)]).slice(-200);
 }
+
+// ---- Performans paneli (Futures NEBULA görünümü) ----
+// Perf.render(el, [{t, dir, v, entry, exit, reason}], {unit: "pip" | "$"})  ·  t = kapanış zamanı (sn), v = sonuç
+const Perf = (() => {
+  const W0 = 640, H0 = 280, PL = 58, PR = 14, PT = 14, PB = 28, state = {};
+  const trDay = t => new Date((t + 3 * 3600) * 1000);
+  const dm = d => `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  const dmy = d => dm(d) + "." + d.getUTCFullYear();
+  const dayKey = t => { const d = trDay(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+  const cl = v => v > 0 ? "green" : v < 0 ? "red" : "";
+  const pfOf = (w, l) => l ? w / Math.abs(l) : (w > 0 ? Infinity : 0);
+  const pfTxt = pf => pf === Infinity ? "∞" : fmt(pf, 2);
+  const pfHtml = (w, l) => { const pf = pfOf(w, l); return `<b class="${pf >= 1 ? "green" : "red"}">${pfTxt(pf)}</b>`; };
+  const sideP = d => d === 1 ? '<span class="pill pill-long">AL</span>' : '<span class="pill pill-short">SAT</span>';
+  const mk = u => {
+    const d = u === "$" ? 2 : 1;
+    const m = (v, dd = d) => u === "$" ? `${v >= 0 ? "+" : "-"}$${fmt(Math.abs(v), dd)}` : `${v >= 0 ? "+" : "-"}${fmt(Math.abs(v), dd)} pip`;
+    const ax = v => u === "$" ? `${v >= 0 ? "" : "-"}$${fmt(Math.abs(v), 0)}` : fmt(v, 0);
+    return { m, ax };
+  };
+  const section = (title, meta, body, extra = "") => `<div class="card"${extra}><div class="sec-head"><div class="sec-title">${title}</div>${meta}</div>${body}</div>`;
+  function skeleton(id, u) {
+    const q = n => `${id}-${n}`;
+    return `<div class="perf">
+      <div class="kpi-grid" id="${q("kpi")}"></div>
+      ${section("📈 Kazanç Grafikleri", `<div class="controls">
+          <div class="btn-group">${[[0, "Tümü"], [1, "Sadece AL"], [-1, "Sadece SAT"]].map(([v, l]) => `<button class="btn${v ? "" : " active"}" data-pdir="${v}">${l}</button>`).join("")}</div>
+          <div class="btn-group">${[[7, "7G"], [30, "30G"], [90, "90G"], [0, "Tümü"]].map(([v, l]) => `<button class="btn${v ? "" : " active"}" data-prange="${v}">${l}</button>`).join("")}</div></div>`,
+        `<div class="chart-stats" id="${q("cs")}"></div>
+        <div class="charts-grid">
+          <div class="chart-box"><div class="chart-hdr"><span>💰 Kümülatif Kazanç Eğrisi (${u})</span><small id="${q("eqs")}"></small></div><div class="chart-svg-wrap" id="${q("eq")}"></div><div class="chart-tip" id="${q("eqt")}"></div></div>
+          <div class="chart-box"><div class="chart-hdr"><span>📊 Günlük Net Kazanç / Kayıp (${u})</span><small id="${q("bars")}"></small></div><div class="chart-svg-wrap" id="${q("bar")}"></div><div class="chart-tip" id="${q("bart")}"></div></div>
+        </div><div class="chart-note" id="${q("note")}"></div>`)}
+      ${section("📅 Haftalık Kâr / Zarar", `<div class="sec-meta">hafta pazartesi–pazar (TR saati)</div>`, `<div class="table-wrap mid"><table id="${q("wk")}"></table></div>`)}
+      ${section("⚖️ Kâr − Zarar = Kazanç", `<div class="sec-meta" id="${q("pln")}"></div>`, `<div class="pl-big" id="${q("pl")}"></div>`)}
+      <div class="split">
+        ${section("✅ Kârlı İşlemler", `<div class="sec-meta" id="${q("wt")}"></div>`, `<div class="table-wrap mid"><table id="${q("wins")}"></table></div>`)}
+        ${section("❌ Zararlı İşlemler", `<div class="sec-meta" id="${q("lt")}"></div>`, `<div class="table-wrap mid"><table id="${q("losses")}"></table></div>`)}
+      </div></div>`;
+  }
+  function maxDD(list) {
+    let cum = 0, peak = 0, dd = 0;
+    for (const e of list) { cum += e.v; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum); }
+    return { dd, peak };
+  }
+  function kpis(id, list, f) {
+    const n = list.length, wins = list.filter(e => e.v > 0), losses = list.filter(e => e.v <= 0);
+    const W = wins.reduce((t, e) => t + e.v, 0), L = losses.reduce((t, e) => t + e.v, 0), N = W + L, pf = pfOf(W, L);
+    const { dd, peak } = maxDD(list), longs = list.filter(e => e.dir === 1), shorts = list.filter(e => e.dir === -1);
+    const wr = a => a.length ? a.filter(e => e.v > 0).length / a.length * 100 : 0;
+    const aw = wins.length ? W / wins.length : 0, al = losses.length ? L / losses.length : 0;
+    const first = n ? dm(trDay(list[0].t)) : "–", now = Date.now() / 1000, wk = list.filter(e => e.t > now - 7 * 86400);
+    const wkN = wk.reduce((t, e) => t + e.v, 0);
+    const best = n ? Math.max(...list.map(e => e.v)) : 0, worst = n ? Math.min(...list.map(e => e.v)) : 0;
+    const k = (lbl, val, sub, c = "") => `<div class="kpi"><div class="kpi-lbl">${lbl}</div><div class="kpi-val ${c}">${val}</div><div class="kpi-sub">${sub}</div></div>`;
+    $(id + "-kpi").innerHTML =
+      k("Net Kazanç", f.m(N), `${n} kapanan işlem`, cl(N)) +
+      k("Toplam İşlem", fmt(n, 0), `${first} tarihinden beri`, "neu") +
+      k("Kazanma Oranı", "%" + fmt(n ? wins.length / n * 100 : 0, 1), `✅ ${wins.length} | ❌ ${losses.length}`, wins.length * 2 >= n && n ? "green" : "red") +
+      k("Kâr Faktörü (PF)", pfTxt(pf), `${f.m(W, 0)} / ${f.m(L, 0)} · 1'in üstü kârlı`, pf >= 1 ? "green" : "red") +
+      k("Maks. Düşüş (DD)", f.m(-dd), `Zirve kazanç: ${f.m(peak)}`, "red") +
+      k("Ort. Kâr / Zarar", `<span class="green">${f.m(aw)}</span>/<span class="red">${f.m(al)}</span>`, `Beklenti: ${f.m(n ? N / n : 0)}/işlem`) +
+      k("AL / SAT", `${longs.length} / ${shorts.length}`, `AL: %${fmt(wr(longs), 0)} | SAT: %${fmt(wr(shorts), 0)} kazanma`, "neu") +
+      k("Son 7 Gün", f.m(wkN), `${wk.length} işlem · en iyi ${f.m(best)} · en kötü ${f.m(worst)}`, cl(wkN));
+  }
+  const niceTicks = (lo, hi, n = 5) => Array.from({ length: n }, (_, i) => lo + (hi - lo) * i / (n - 1));
+  function xLabels(arr, xOf) {
+    const step = Math.max(1, Math.ceil(arr.length / 7));
+    return arr.map((d, i) => (i % step === 0 || i === arr.length - 1) && (i === arr.length - 1 || arr.length - 1 - i >= step / 2)
+      ? `<text x="${xOf(i)}" y="${H0 - 8}" fill="#94a3b8" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">${dm(new Date(d.k))}</text>` : "").join("");
+  }
+  const yAxis = (lo, hi, yOf, ax, dash) => niceTicks(lo, hi).map(v => `<line x1="${PL}" x2="${W0 - PR}" y1="${yOf(v)}" y2="${yOf(v)}" stroke="#1c2331" ${dash ? 'stroke-dasharray="3 4"' : ""}/>
+      <text x="${PL - 6}" y="${yOf(v) + 4}" fill="#94a3b8" font-size="11" text-anchor="end" font-family="ui-monospace,monospace">${ax(v)}</text>`).join("");
+  function hoverable(wrap, tip, arr, xOf, html) {
+    const svg = wrap.querySelector("svg"), cur = svg.querySelector(".cur");
+    const move = ev => {
+      const r = svg.getBoundingClientRect(), p = ev.touches ? ev.touches[0] : ev, vx = (p.clientX - r.left) / r.width * W0;
+      let i = 0, best = Infinity; arr.forEach((_, j) => { const d = Math.abs(xOf(j) - vx); if (d < best) { best = d; i = j; } });
+      cur.setAttribute("x1", xOf(i)); cur.setAttribute("x2", xOf(i)); cur.style.display = "";
+      tip.innerHTML = html(arr[i]); tip.classList.add("show");
+      tip.style.left = (xOf(i) / W0 * r.width > r.width / 2 ? 12 : r.width - tip.offsetWidth) + "px";
+    };
+    const out = () => { tip.classList.remove("show"); cur.style.display = "none"; };
+    svg.onmousemove = move; svg.ontouchstart = move; svg.ontouchmove = move; svg.onmouseleave = out; svg.ontouchend = () => setTimeout(out, 1500);
+  }
+  function charts(id, s, f) {
+    const now = Date.now() / 1000, from = s.range ? dayKey(now) - (s.range - 1) * 864e5 : -Infinity;
+    const list = s.list.filter(e => (!s.dir || e.dir === s.dir) && dayKey(e.t) >= from), days = new Map();
+    for (const e of list) { const k = dayKey(e.t), d = days.get(k) || { k, net: 0, n: 0, w: 0 }; d.net += e.v; d.n++; if (e.v > 0) d.w++; days.set(k, d); }
+    const arr = [...days.values()].sort((a, b) => a.k - b.k);
+    let cum = 0; for (const d of arr) d.cum = cum += d.net;
+    const eqW = $(id + "-eq"), barW = $(id + "-bar");
+    const net = list.reduce((t, e) => t + e.v, 0), wd = arr.filter(d => d.net > 0).length, ld = arr.length - wd;
+    const best = arr.length ? Math.max(...arr.map(d => d.net)) : 0, worst = arr.length ? Math.min(...arr.map(d => d.net)) : 0;
+    const avg = arr.length ? net / arr.length : 0, lbl = s.range ? s.range + "G" : arr.length + "G";
+    const cs = (l, v) => `<div class="cstat"><div class="cstat-l">${l}</div><div class="cstat-v">${v}</div></div>`;
+    $(id + "-cs").innerHTML = cs(`Dönem Net Kâr (${lbl})`, `<span class="${cl(net)}">${f.m(net)}</span>`) +
+      cs("Ort. Günlük Kazanç", `<span class="${cl(avg)}">${f.m(avg)}/gün</span>`) +
+      cs("Kârlı / Zararlı Gün", `<span class="green">${wd}</span> / <span class="red">${ld}</span> <span class="muted small">(%${fmt(arr.length ? wd / arr.length * 100 : 0, 1)})</span>`) +
+      cs("En İyi / En Kötü Gün", `<span class="green">${f.m(best)}</span> / <span class="red">${f.m(worst)}</span>`);
+    if (!arr.length) { eqW.innerHTML = barW.innerHTML = '<div class="empty-msg">Bu aralıkta kapanan işlem yok.</div>'; $(id + "-eqs").textContent = $(id + "-bars").textContent = $(id + "-note").textContent = ""; return; }
+    $(id + "-eqs").textContent = `${dm(new Date(arr[0].k))} → ${dm(new Date(arr[arr.length - 1].k))}`;
+    $(id + "-bars").textContent = `Ort: ${f.m(avg)}/gün`;
+    $(id + "-note").textContent = `ⓘ ${arr.length} günlük ${list.length} kapanan işlem üzerinden hesaplandı (TR günü). Detay için grafikte bir güne dokun veya üzerine gel.`;
+    const pts = [{ k: arr[0].k - 864e5, cum: 0, net: 0, n: 0, start: true }, ...arr];
+    let lo = Math.min(0, ...pts.map(d => d.cum)), hi = Math.max(0, ...pts.map(d => d.cum)); if (hi - lo < 1) hi = lo + 1;
+    const pad = (hi - lo) * .06; lo -= pad; hi += pad;
+    const xOf = i => PL + (W0 - PL - PR) * (pts.length === 1 ? .5 : i / (pts.length - 1)), yOf = v => PT + (H0 - PT - PB) * (1 - (v - lo) / (hi - lo));
+    const col = net >= 0 ? "#00e676" : "#ff5252", line = pts.map((d, i) => `${i ? "L" : "M"}${xOf(i).toFixed(1)},${yOf(d.cum).toFixed(1)}`).join("");
+    eqW.innerHTML = `<svg viewBox="0 0 ${W0} ${H0}"><defs><linearGradient id="${id}-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".45"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+      ${yAxis(lo, hi, yOf, f.ax)}<line x1="${PL}" x2="${W0 - PR}" y1="${yOf(0)}" y2="${yOf(0)}" stroke="#334155" stroke-dasharray="4 4"/>
+      <path d="${line}L${xOf(pts.length - 1)},${yOf(lo)}L${xOf(0)},${yOf(lo)}Z" fill="url(#${id}-g)"/>
+      <path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="${xOf(pts.length - 1)}" cy="${yOf(pts[pts.length - 1].cum)}" r="4" fill="${col}"/>
+      ${xLabels(pts, xOf)}<line class="cur" y1="${PT}" y2="${H0 - PB}" stroke="#38bdf8" stroke-dasharray="3 3" style="display:none"/></svg>`;
+    hoverable(eqW, $(id + "-eqt"), pts, xOf, d => d.start ? "Başlangıç: 0" : `<b>${dmy(new Date(d.k))}</b><br>Kümülatif: <b class="${cl(d.cum)}">${f.m(d.cum)}</b><br>Gün: <span class="${cl(d.net)}">${f.m(d.net)}</span> · ${d.n} işlem`);
+    let blo = Math.min(0, worst), bhi = Math.max(0, best); if (bhi - blo < 1) bhi = blo + 1;
+    const bp = (bhi - blo) * .06; blo -= bp; bhi += bp;
+    const bx = i => PL + (W0 - PL - PR) * (i + .5) / arr.length, by = v => PT + (H0 - PT - PB) * (1 - (v - blo) / (bhi - blo));
+    const bw = Math.max(1.5, Math.min(18, (W0 - PL - PR) / arr.length * .7));
+    barW.innerHTML = `<svg viewBox="0 0 ${W0} ${H0}">${yAxis(blo, bhi, by, f.ax, true)}
+      <line x1="${PL}" x2="${W0 - PR}" y1="${by(0)}" y2="${by(0)}" stroke="#475569"/>
+      <line x1="${PL}" x2="${W0 - PR}" y1="${by(avg)}" y2="${by(avg)}" stroke="#fbbf24" stroke-dasharray="5 4" stroke-width="1.2"/>
+      ${arr.map((d, i) => `<rect x="${(bx(i) - bw / 2).toFixed(1)}" y="${Math.min(by(0), by(d.net)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(by(d.net) - by(0))).toFixed(1)}" rx="1.5" fill="${d.net >= 0 ? "#00e676" : "#ff5252"}"/>`).join("")}
+      ${xLabels(arr, bx)}<line class="cur" y1="${PT}" y2="${H0 - PB}" stroke="#38bdf8" stroke-dasharray="3 3" style="display:none"/></svg>`;
+    hoverable(barW, $(id + "-bart"), arr, bx, d => `<b>${dmy(new Date(d.k))}</b><br>Net: <b class="${cl(d.net)}">${f.m(d.net)}</b><br>${d.n} işlem · ✅ ${d.w} / ❌ ${d.n - d.w}<br>Kümülatif: ${f.m(d.cum)}`);
+  }
+  function tables(id, list, f) {
+    const wins = list.filter(e => e.v > 0), losses = list.filter(e => e.v <= 0);
+    const sum = a => a.reduce((t, e) => t + e.v, 0), W = sum(wins), L = sum(losses), N = W + L;
+    $(id + "-pln").textContent = list.length ? `${dm(trDay(list[0].t))} tarihinden bu yana ${list.length} kapanan işlem` : "";
+    $(id + "-pl").innerHTML = list.length
+      ? `<span class="green">${f.m(W)}</span> <span class="muted small">(${wins.length} kârlı)</span> − <span class="red">${f.m(Math.abs(L)).slice(1)}</span> <span class="muted small">(${losses.length} zararlı)</span> = <span class="${cl(N)}">${f.m(N)}</span><div class="small" style="margin-top:6px;font-family:Inter,system-ui,sans-serif;font-weight:500">Profit factor (kâr ÷ zarar): ${pfHtml(W, L)} <span class="muted">· 1'in üstü kârlı, altı zararlı</span></div>`
+      : '<span class="muted small">Henüz kapanan işlem yok.</span>';
+    $(id + "-wt").innerHTML = `<strong class="green">${wins.length} işlem · toplam ${f.m(W)}</strong>`;
+    $(id + "-lt").innerHTML = `<strong class="red">${losses.length} işlem · toplam ${f.m(L)}</strong>`;
+    const rows = a => `<tr><th>Kapanış</th><th>Yön</th><th>Giriş → Çıkış</th><th>Kâr/Zarar</th></tr>` + (a.length
+      ? a.slice().reverse().map(e => `<tr><td>${dt(e.t)}</td><td>${sideP(e.dir)}</td>
+          <td>${e.entry !== undefined ? `${fmt(e.entry)} → ${fmt(e.exit)}` : ""}<span class="sub2">${e.reason || ""}</span></td>
+          <td class="${cl(e.v)}"><b>${f.m(e.v)}</b>${e.sub ? `<span class="sub2">${e.sub}</span>` : ""}</td></tr>`).join("")
+      : '<tr><td colspan="4" class="txt empty-msg">İşlem yok.</td></tr>');
+    $(id + "-wins").innerHTML = rows(wins); $(id + "-losses").innerHTML = rows(losses);
+    const weeks = {};
+    for (const e of list) {
+      const d = trDay(e.t), mon = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+      const w = weeks[mon] || (weeks[mon] = { n: 0, nw: 0, w: 0, l: 0 });
+      w.n++; if (e.v > 0) { w.nw++; w.w += e.v; } else w.l += e.v;
+    }
+    const keys = Object.keys(weeks).map(Number).sort((a, b) => b - a), mx = Math.max(1, ...keys.map(k => Math.abs(weeks[k].w + weeks[k].l)));
+    const thisWeek = (() => { const d = trDay(Date.now() / 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (d.getUTCDay() + 6) % 7); })();
+    $(id + "-wk").innerHTML = "<tr><th>Hafta</th><th>İşlem</th><th>Kâr</th><th>Zarar</th><th>Net</th><th>Profit factor</th></tr>" + (keys.length ? keys.map(k => {
+      const w = weeks[k], net = w.w + w.l, cur = k === thisWeek;
+      return `<tr${cur ? ' class="hl"' : ""}><td>${dm(new Date(k))}–${dm(new Date(k + 6 * 864e5))}${cur ? ' <span class="pill pill-live">BU HAFTA</span>' : ""}</td>
+        <td>${w.n} <span class="muted">(${w.nw}✅ / ${w.n - w.nw}❌)</span></td><td class="green">${f.m(w.w)}</td><td class="red">${f.m(w.l)}</td>
+        <td><div class="bar-cell"><div class="mini-bar-bg"><div class="mini-bar-fill" style="width:${Math.abs(net) / mx * 100}%;background:${net >= 0 ? "var(--green)" : "var(--red)"}"></div></div><b class="${cl(net)}">${f.m(net)}</b></div></td><td>${pfHtml(w.w, w.l)}</td></tr>`;
+    }).join("") : '<tr><td colspan="6" class="txt empty-msg">Henüz kapanan işlem yok.</td></tr>');
+  }
+  function render(el, trades, o = {}) {
+    if (!el) return;
+    const id = el.id, u = o.unit || "pip", f = mk(u);
+    const list = trades.filter(e => e && isFinite(e.v) && isFinite(e.t)).sort((a, b) => a.t - b.t);
+    const last = list[list.length - 1], sig = [u, list.length, last && last.t, last && last.v].join(":");
+    let s = state[id];
+    if (!s || s.u !== u) {
+      s = state[id] = { dir: 0, range: 0, u };
+      el.innerHTML = skeleton(id, u);
+      el.onclick = ev => {
+        const b = ev.target.closest("[data-pdir],[data-prange]"); if (!b) return;
+        const key = b.dataset.pdir !== undefined ? "pdir" : "prange";
+        s[key === "pdir" ? "dir" : "range"] = Number(b.dataset[key]);
+        b.parentElement.querySelectorAll(".btn").forEach(x => x.classList.toggle("active", x === b));
+        charts(id, s, f);
+      };
+    }
+    s.list = list;
+    if (s.sig === sig) return;
+    s.sig = sig;
+    kpis(id, list, f); charts(id, s, f); tables(id, list, f);
+  }
+  return { render };
+})();

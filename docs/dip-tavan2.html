@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dip-Tavan 2 · Sanal Hesap</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <style>
   .kasa { height: 260px; }
   .big { font-size: 22px; }
@@ -35,6 +35,7 @@
 </header>
 <div id="error"></div>
 <main>
+  <div id="perf" class="wide"></div>
   <section class="card wide">
     <h2><span>Grafik <span class="tabs" id="tabs"></span></span>
       <span class="muted small">▲ AL · ▼ SAT açılış (lot) · ● kapanış (kâr/zarar) · kesikli çizgi: açık işlemin girişi ve stopu</span></h2>
@@ -97,7 +98,7 @@
   0.01 lot = 1 ons = pip başına $1. Her işlemden spread için 0,3 pip düşülür; komisyon, swap ve kayma dahil değildir.
   "Son 60 gün" bölümü geriye dönük hesaplanmıştır. Yatırım tavsiyesi değildir.</p>
 </main>
-<script src="common.js"></script>
+<script src="common.js?v=2"></script>
 <script>
 const usd = n => (n < 0 ? "-$" : "$") + fmt(Math.abs(n), 2);
 const sgn = n => (n >= 0 ? "+" : "-") + "$" + fmt(Math.abs(n), 2);
@@ -293,6 +294,7 @@ startPage("dip_tavan2", d => {
   $("r-weeks").innerHTML = periodHtml(f.weeks, weekLabel);
   lastData = d;
   if (d.stops && d.signal) howHtml(d);
+  Perf.render($("perf"), d.trades.map(e => ({ ...e, t: e.close_t, v: e.pnl, sub: `${fmt(e.pips, 1)} pip · ${fmt(e.lot, 2)} lot` })), { unit: "$" });
   renderTrades();
   drawChart();
 }, async x => {

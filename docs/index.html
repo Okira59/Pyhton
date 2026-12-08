@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Altın Sinyal Botu</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header>
@@ -26,6 +26,7 @@
 </header>
 <div id="error"></div>
 <main>
+  <div id="perf" class="wide"></div>
   <section class="card wide">
     <h2>Fiyat grafiği (15dk) <span class="muted small">▲ AL · ▼ SAT</span></h2>
     <div id="chart"></div>
@@ -52,7 +53,7 @@
   <p class="muted small wide">Fiyatlar Bitget TradFi XAUUSD (bid) mumlarıdır; forex kapalıyken (hafta sonu) mum yoktur.
   "Son 60 gün" tabloları geçmiş veriler üzerinde geriye dönük hesaplanmıştır; spread/komisyon dahil değildir. Yatırım tavsiyesi değildir.</p>
 </main>
-<script src="common.js"></script>
+<script src="common.js?v=2"></script>
 <script>
 // bot.py add_signals ile aynı kurallar (EMA 20/50, Bollinger 20/2, MACD DEMA, StochRSI 0/100)
 function altinDirs(rows) {
@@ -86,6 +87,7 @@ startPage("sinyal", s => {
   $("s-pos").innerHTML = positionHtml(s.position, s.price, s.tp_pips, null, s.pip_size);
   $("s-stats").innerHTML = statsHtml(s.stats);
   $("s-hist").innerHTML = historyHtml(s.history);
+  Perf.render($("perf"), s.history.filter(e => e.kind === "KAPAT").map(e => ({ ...e, v: e.pips ?? e.dir * (e.exit - e.entry) / s.pip_size, sub: pct(e.pct) })), { unit: "pip" });
   renderChart(s, null);
 }, liveAltin);
 </script>

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dip-Tavan 3 · Kesişme LONG/SHORT</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <style>
   .kasa { height: 240px; }
   .big { font-size: 22px; }
@@ -30,6 +30,7 @@
 </header>
 <div id="error"></div>
 <main>
+  <div id="perf" class="wide"></div>
   <section class="card wide">
     <h2><span>Grafik <span class="tabs" id="tabs"></span></span>
       <span class="muted small">▲ LONG · ▼ SHORT · ● kapanış ($) · kesikli: açık işlemin girişi ve stopu</span></h2>
@@ -79,7 +80,7 @@
   <p class="muted small wide">Her işlem 0,03 lot (pip başına $3, altında 1 pip = $1 fiyat hareketi). Her işlemden spread için 0,3 pip düşülür;
   komisyon, swap ve kayma dahil değildir. Stoplar 1 dakikalık mumlarla kontrol edilir. "Son 60 gün" geriye dönük hesaplanmıştır. Yatırım tavsiyesi değildir.</p>
 </main>
-<script src="common.js"></script>
+<script src="common.js?v=2"></script>
 <script>
 const sgn = n => (n >= 0 ? "+" : "-") + "$" + fmt(Math.abs(n), 2);
 const cls = n => n >= 0 ? "green" : "red";
@@ -244,6 +245,7 @@ startPage("dip_tavan3", d => {
   $("r-weeks").innerHTML = periodHtml(f.weeks, weekLabel);
   lastData = d;
   howHtml(d.rule);
+  Perf.render($("perf"), d.history.filter(e => e.kind === "KAPAT").map(e => ({ ...e, v: e.usd, sub: `${fmt(e.pips, 1)} pip` })), { unit: "$" });
   renderTrades();
   drawChart();
 }, async x => {
