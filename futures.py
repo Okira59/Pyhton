@@ -3,7 +3,8 @@
 Her çalışmada 24s hacmi en yüksek TOP_N kripto coini (TradFi hisse/endeks/emtia hariç; ve açık işlemi olan coinleri) tarar.
 5dk, 15dk, 30dk, 45dk, 1s ve 4s grafiklerde EMA, Bollinger, RSI, StochRSI (0/100), MACD DEMA ve
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
-onay olunca 10x LONG/SHORT işlem açılmış sayılır (coin başına tek işlem). Kaldıraçlı
+onay olunca, ayrıca 5dk hacim son 20 mum ortalamasının 2 katını geçip 15dk ADX 25'in üstündeyse
+10x LONG/SHORT işlem açılmış sayılır (coin başına tek işlem). Kaldıraçlı
 zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %20'yi geçince kademeli iz süren stop devreye girer. Her işlem isolated $40
 teminatla açılır. BTC filtresi varsayılan kapalı (BTC_FILTER=1 ile açılır: BTC 1s EMA50 üstünde sadece LONG,
 altında sadece SHORT). Aynı anda en fazla 10 işlem açık olur (doluyken sinyal bildirilir,
@@ -23,7 +24,7 @@ import bitget_trade
 import bot
 import dashboard
 from bot import _closed_only, send_telegram, status_due
-from indicators import bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi, stoch_sell
+from indicators import adx, bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi, stoch_sell
 
 # ---------------------------------------------------------------- AYARLAR ---
 TOP_N = int(os.getenv("TOP_N", "200"))
@@ -39,6 +40,9 @@ VOLUME_PERIOD = 20
 MIN_SCORE_5M = int(os.getenv("MIN_SCORE_5M", "5"))         # 5dk'da 6 göstergeden en az bu kadarı aynı yönde
 MIN_SCORE_HIGHER = int(os.getenv("MIN_SCORE_HIGHER", "4"))  # üst zaman diliminde onay puanı
 MIN_HIGHER_TFS = int(os.getenv("MIN_HIGHER_TFS", "4"))      # 5 üst zaman diliminden en az bu kadarı onaylamalı
+VOL_MULT = float(os.getenv("VOL_MULT", "2"))   # sinyal mumunda 5dk hacim, son 20 mum ortalamasının bu katından büyük olmalı (0 = kapalı)
+ADX_TF = os.getenv("ADX_TF", "15dk")           # trend gücü filtresinin zaman dilimi
+ADX_MIN = float(os.getenv("ADX_MIN", "25"))    # bu zaman diliminde ADX(14) bu değerin üstünde olmalı (0 = kapalı)
 
 LEVERAGE = float(os.getenv("LEVERAGE", "10"))
 SL_ROE = float(os.getenv("SL_ROE", "13"))  # ilk zarar durdur tetikleme, kaldıraçlı % (10x'te fiyat %1,3); kaymayla en fazla ~%15
@@ -169,8 +173,12 @@ def build(frames: dict, min5=None, minh=None, ntf=None) -> pd.DataFrame:
     ntf = MIN_HIGHER_TFS if ntf is None else ntf
     base = frames["5dk"].copy()
     base["close_time"] = base.index + TF_5M
+    base["volx"] = base["Volume"] / base["Volume"].rolling(VOLUME_PERIOD).mean()
     for name, minutes in TIMEFRAMES.items():
-        s = directions(frames[name]).add_suffix(f"_{name}")
+        s = directions(frames[name])
+        if name == ADX_TF:
+            s["adx"] = adx(frames[name])
+        s = s.add_suffix(f"_{name}")
         s["close_time"] = s.index + pd.Timedelta(minutes=minutes)
         base = pd.merge_asof(base.sort_values("close_time"), s.sort_values("close_time"),
                              on="close_time", direction="backward")
@@ -179,7 +187,8 @@ def build(frames: dict, min5=None, minh=None, ntf=None) -> pd.DataFrame:
     hs = base[[f"score_{n}" for n in HIGHER]]
     long_ = (base["score_5dk"] >= min5) & (hs.ge(minh).sum(axis=1) >= ntf)
     short = (base["score_5dk"] <= -min5) & (hs.le(-minh).sum(axis=1) >= ntf)
-    sig = long_.astype(int) - short.astype(int)
+    strong = (base["volx"] > VOL_MULT) & (base[f"adx_{ADX_TF}"] > ADX_MIN)
+    sig = (long_ & strong).astype(int) - (short & strong).astype(int)
     base["signal"] = sig
     base["new_signal"] = sig.where((sig != 0) & (sig != sig.shift()), 0)
     return base
@@ -633,6 +642,8 @@ def export_dashboard(results: dict, top: list, places: dict, state: dict, btc=No
         coins.append({"s": sym, "p": float(last["Close"]), "dp": places.get(sym, 2), "vol": vol,
                       "sig": int(last["signal"]), "t": dashboard.ts(last["close_time"]),
                       "sc": [int(last[f"score_{n}"]) for n in TIMEFRAMES],
+                      "volx": round(float(last["volx"]), 2) if pd.notna(last["volx"]) else None,
+                      "adx": round(float(last[f"adx_{ADX_TF}"]), 1) if pd.notna(last[f"adx_{ADX_TF}"]) else None,
                       "ind": ["".join(ch(int(last[f"{c}_{n}"])) for c in CHECKS) for n in TIMEFRAMES]})
     prices = {s: float(d["Close"].iloc[-1]) for s, d in results.items()}
     dashboard.write("futures", {
@@ -644,6 +655,9 @@ def export_dashboard(results: dict, top: list, places: dict, state: dict, btc=No
         "min_score_5m": MIN_SCORE_5M,
         "min_score_higher": MIN_SCORE_HIGHER,
         "min_higher_tfs": MIN_HIGHER_TFS,
+        "vol_mult": VOL_MULT,
+        "adx_tf": ADX_TF,
+        "adx_min": ADX_MIN,
         "leverage": LEVERAGE,
         "trail_start_roe": TRAIL_START_ROE,
         "trail_gap_roe": TRAIL_GAP_ROE,

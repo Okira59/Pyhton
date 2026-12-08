@@ -345,6 +345,20 @@ function futDirs(rows) {
     dirOfBools(I.m[i] > I.s[i], I.m[i] < I.s[i]),
     dirOfBools(volHi && C > o, volHi && C < o)];
 }
+// indicators.py adx ile aynı (Wilder ADX, son mum)
+function adxLast(rows, n = 14) {
+  const a = 1 / n, w = (s, x) => s === null ? x : s + a * (x - s);
+  let atr = null, p = null, m = null, ax = null;
+  rows.forEach((r, i) => {
+    const pr = rows[i - 1], up = pr ? r[2] - pr[2] : 0, dn = pr ? pr[3] - r[3] : 0;
+    const tr = pr ? Math.max(r[2] - r[3], Math.abs(r[2] - pr[4]), Math.abs(r[3] - pr[4])) : r[2] - r[3];
+    atr = w(atr, tr); p = w(p, up > dn && up > 0 ? up : 0); m = w(m, dn > up && dn > 0 ? dn : 0);
+    const pdi = 100 * p / atr, mdi = 100 * m / atr;
+    if (pdi + mdi > 0) ax = w(ax, 100 * Math.abs(pdi - mdi) / (pdi + mdi));
+  });
+  return ax;
+}
+const strongOk = (x, c) => c.volx != null && c.adx != null && c.volx > x.vol_mult && c.adx > x.adx_min;
 let liveCoin = null, ticks = {};
 const LIVE_GRAN = { "5dk": "5m", "15dk": "15m", "30dk": "30m", "1s": "1H", "4s": "4H" };
 async function liveScores() {
@@ -354,9 +368,12 @@ async function liveScores() {
   if (s0 !== sym || !bot) return;
   const tfs = bot.timeframes, d = tfs.map(n => futDirs(fr[n])), sc = d.map(a => a.reduce((p, v) => p + v, 0));
   const s5 = sc[tfs.indexOf("5dk")], hs = sc.filter((_, j) => tfs[j] !== "5dk");
-  const sig = s5 >= bot.min_score_5m && hs.filter(v => v >= bot.min_score_higher).length >= bot.min_higher_tfs ? 1
+  const r5 = fr["5dk"], v5 = r5.slice(-20).map(x => x[5]), volx = r5.length >= 20 ? r5[r5.length - 1][5] / mean(v5) : null;
+  const ax = adxLast(fr[bot.adx_tf || "15dk"]), lc = { volx, adx: ax };
+  const dir = s5 >= bot.min_score_5m && hs.filter(v => v >= bot.min_score_higher).length >= bot.min_higher_tfs ? 1
     : s5 <= -bot.min_score_5m && hs.filter(v => v <= -bot.min_score_higher).length >= bot.min_higher_tfs ? -1 : 0;
-  liveCoin = { s: s0, sc, sig, ind: d.map(a => a.map(v => v > 0 ? "+" : v < 0 ? "-" : "0").join("")) };
+  const sig = dir && strongOk(bot, lc) ? dir : 0;
+  liveCoin = { s: s0, sc, sig, dir, volx, adx: ax, ind: d.map(a => a.map(v => v > 0 ? "+" : v < 0 ? "-" : "0").join("")) };
   renderScores(bot);
 }
 async function liveTickers() {
@@ -517,8 +534,9 @@ function renderScores(x) {
     '<tr><td class="txt"><b>Puan</b></td>' + c.sc.map(v => `<td><b class="${cls(v)}">${v > 0 ? "+" : ""}${v}</b></td>`).join("") + "</tr>";
   const r = $("f-result");
   r.className = "result " + (c.sig === 1 ? "buy" : c.sig === -1 ? "sell" : "neutral");
-  r.textContent = c.sig === 1 ? "🟢 LONG koşulları oluştu" : c.sig === -1 ? "🔴 SHORT koşulları oluştu"
-    : `⚪ Sinyal yok · 5dk'da en az ${x.min_score_5m}/6 ve ${x.min_higher_tfs} üst zaman diliminde ${x.min_score_higher}/6 gerekli`;
+  const flt = `hacim ${c.volx != null ? fmt(c.volx, 1) : "?"}x (>${x.vol_mult}x) · ${x.adx_tf} ADX ${c.adx != null ? fmt(c.adx, 0) : "?"} (>${x.adx_min})`;
+  r.textContent = c.sig === 1 ? `🟢 LONG koşulları oluştu · ${flt}` : c.sig === -1 ? `🔴 SHORT koşulları oluştu · ${flt}`
+    : `⚪ Sinyal yok · 5dk'da en az ${x.min_score_5m}/6, ${x.min_higher_tfs} üst zaman diliminde ${x.min_score_higher}/6 ve güçlü sinyal filtresi gerekli · ${flt}`;
 }
 function renderPositions() {
   const x = bot, ps = Object.entries(x.positions);

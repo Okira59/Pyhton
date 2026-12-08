@@ -57,3 +57,16 @@ def stoch_buy(k: pd.Series) -> pd.Series:
 
 def stoch_sell(k: pd.Series) -> pd.Series:
     return k.round(2) >= STOCH_SELL
+
+
+def adx(df: pd.DataFrame, period: int = 14) -> pd.Series:
+    """ADX (Wilder): trend gücü, yönden bağımsız. 25 üstü = güçlü trend."""
+    h, l, c = df.High, df.Low, df.Close
+    up, dn = h.diff(), -l.diff()
+    pdm = up.where((up > dn) & (up > 0), 0.0)
+    mdm = dn.where((dn > up) & (dn > 0), 0.0)
+    tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
+    w = lambda x: x.ewm(alpha=1 / period, adjust=False).mean()
+    atr = w(tr)
+    pdi, mdi = 100 * w(pdm) / atr, 100 * w(mdm) / atr
+    return w(100 * (pdi - mdi).abs() / (pdi + mdi))
