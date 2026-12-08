@@ -368,7 +368,7 @@ async function liveScores() {
   if (s0 !== sym || !bot) return;
   const tfs = bot.timeframes, d = tfs.map(n => futDirs(fr[n])), sc = d.map(a => a.reduce((p, v) => p + v, 0));
   const s5 = sc[tfs.indexOf("5dk")], hs = sc.filter((_, j) => tfs[j] !== "5dk");
-  const r5 = fr["5dk"], v5 = r5.slice(-20).map(x => x[5]), volx = r5.length >= 20 ? r5[r5.length - 1][5] / mean(v5) : null;
+  const r5 = fr["5dk"].slice(0, -1), v5 = r5.slice(-20).map(x => x[5]), volx = r5.length >= 20 ? r5[r5.length - 1][5] / mean(v5) : null;  // hacim: son kapanmış mum (bot gibi)
   const ax = adxLast(fr[bot.adx_tf || "15dk"]), lc = { volx, adx: ax };
   const dir = s5 >= bot.min_score_5m && hs.filter(v => v >= bot.min_score_higher).length >= bot.min_higher_tfs ? 1
     : s5 <= -bot.min_score_5m && hs.filter(v => v <= -bot.min_score_higher).length >= bot.min_higher_tfs ? -1 : 0;
