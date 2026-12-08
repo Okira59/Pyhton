@@ -55,6 +55,7 @@ const cls = v => v >= 0 ? "green" : "red";
 const px = v => fmt(v, v >= 100 ? 2 : v >= 1 ? 4 : 6);
 const trDay = t => new Date((t + 3 * 3600) * 1000);
 const dm = d => `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+const pfB = (w, l) => { const pf = l ? w / Math.abs(l) : (w > 0 ? Infinity : 0); return `<span class="${pf >= 1 ? "green" : "red"}">${pf === Infinity ? "∞" : fmt(pf, 2)}</span>`; };
 const box = (label, html) => `<div><span class="muted small">${label}</span><br><b>${html}</b></div>`;
 
 function render(x) {
@@ -69,7 +70,8 @@ function render(x) {
     box("Kullanılabilir", "$" + fmt(x.available, 2)) +
     box("Açık pozisyon kâr/zarar", `<span class="${cls(x.upl)}">${money(x.upl)}</span>`) +
     box("Kapanan işlemler (net)", `<span class="${cls(N)}">${money(N)}</span>`) +
-    box("Ödenen ücret + fonlama", `<span class="${cls(fees)}">${money(fees)}</span>`);
+    box("Ödenen ücret + fonlama", `<span class="${cls(fees)}">${money(fees)}</span>`) +
+    box("Profit factor (net)", cl.length ? pfB(cl.filter(e => e.net > 0).reduce((t, e) => t + e.net, 0), cl.filter(e => e.net <= 0).reduce((t, e) => t + e.net, 0)) : "–");
 
   const ps = x.positions || [];
   $("b-npos").textContent = `${ps.length} pozisyon`;
@@ -90,7 +92,7 @@ function render(x) {
   const W = sum(wins), L = sum(losses);
   $("b-pl-note").textContent = cl.length ? `${dm(trDay(Math.min(...cl.map(e => e.t))))} tarihinden bu yana ${cl.length} kapanan pozisyon · ücret ve fonlama dahil` : "";
   $("b-pl").innerHTML = cl.length
-    ? `<span class="green">${money(W)}</span> <span class="muted">(${wins.length} kârlı)</span> − <span class="red">$${fmt(Math.abs(L), 2)}</span> <span class="muted">(${losses.length} zararlı)</span> = <span class="${cls(N)}">${money(N)}</span>`
+    ? `<span class="green">${money(W)}</span> <span class="muted">(${wins.length} kârlı)</span> − <span class="red">$${fmt(Math.abs(L), 2)}</span> <span class="muted">(${losses.length} zararlı)</span> = <span class="${cls(N)}">${money(N)}</span><div class="small" style="margin-top:6px;font-weight:500">Profit factor (kâr ÷ zarar, ücret dahil): <b>${pfB(W, L)}</b> <span class="muted">· 1'in üstü kârlı, altı zararlı</span></div>`
     : '<span class="muted small">Henüz kapanan pozisyon yok.</span>';
   $("b-win-tot").innerHTML = `<b class="green">${wins.length} işlem · toplam ${money(W)}</b>`;
   $("b-loss-tot").innerHTML = `<b class="red">${losses.length} işlem · toplam ${money(L)}</b>`;
@@ -112,15 +114,15 @@ function render(x) {
     if (e.net > 0) { w.nw++; w.w += e.net; } else w.l += e.net;
   }
   const keys = Object.keys(weeks).map(Number).sort((a, b) => b - a);
-  $("b-weeks").innerHTML = "<tr><th>Hafta</th><th>İşlem</th><th>Kâr</th><th>Zarar</th><th>Net</th></tr>" +
+  $("b-weeks").innerHTML = "<tr><th>Hafta</th><th>İşlem</th><th>Kâr</th><th>Zarar</th><th>Net</th><th>Profit factor</th></tr>" +
     (keys.length ? keys.map((k, i) => {
       const w = weeks[k], net = w.w + w.l;
       return `<tr${i === 0 ? ' style="background:rgba(245,197,66,.08)"' : ""}>
         <td>${dm(new Date(k))}–${dm(new Date(k + 6 * 864e5))}${i === 0 ? ' <span class="muted small">(son hafta)</span>' : ""}</td>
         <td>${w.n} <span class="muted small">(${w.nw} kârlı / ${w.n - w.nw} zararlı)</span></td>
         <td class="green">${money(w.w)}</td><td class="red">${money(w.l)}</td>
-        <td class="${cls(net)}"><b>${money(net)}</b></td></tr>`;
-    }).join("") : '<tr><td colspan="5" class="muted">Henüz kapanan pozisyon yok.</td></tr>');
+        <td class="${cls(net)}"><b>${money(net)}</b></td><td><b>${pfB(w.w, w.l)}</b></td></tr>`;
+    }).join("") : '<tr><td colspan="6" class="muted">Henüz kapanan pozisyon yok.</td></tr>');
 }
 
 async function refresh() {

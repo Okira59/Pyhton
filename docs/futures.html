@@ -469,7 +469,13 @@ const cls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
 const pfOf = (w, l) => l ? w / Math.abs(l) : (w > 0 ? Infinity : 0);
 const pfTxt = pf => pf === Infinity ? "∞" : fmt(pf, 2);
 const pfHtml = (w, l) => { const pf = pfOf(w, l); return `<b class="${pf >= 1 ? "pos" : "neg"}">${pfTxt(pf)}</b>`; };
-const usdOfClose = (e, x) => e.usd !== undefined ? e.usd : x.margin_usd * e.pct / 100;
+const grossOf = (e, x) => e.usd !== undefined ? e.usd : x.margin_usd * e.pct / 100;
+const feeOf = (e, x) => {
+  if (e.fee !== undefined) return e.fee;
+  const g = grossOf(e, x), m = e.pct ? Math.abs(g * 100 / e.pct) : x.margin_usd;
+  return m * (x.leverage || 10) * (x.fee_rate ?? 0.0006) * (1 + e.exit / e.entry);
+};
+const usdOfClose = (e, x) => grossOf(e, x) - feeOf(e, x);
 const trDay = t => new Date((t + 3 * 3600) * 1000);  // Türkiye saati (UTC+3)
 const dm = d => `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 const dmy = d => dm(d) + "." + d.getUTCFullYear();
@@ -577,13 +583,14 @@ function renderKpis(x) {
   const wr = a => a.length ? a.filter(e => e.u > 0).length / a.length * 100 : 0;
   const trail = cl.filter(e => e.reason.startsWith("İz süren")), trailU = trail.reduce((t, e) => t + e.u, 0);
   const aw = wins.length ? W / wins.length : 0, al = losses.length ? L / losses.length : 0;
+  const fees = cl.reduce((t, e) => t + e.fee, 0);
   const first = n ? dm(trDay(cl[0].t)) : "–", wk = cl.filter(e => e.t > Date.now() / 1000 - 7 * 86400).length;
   const k = (lbl, val, sub, c = "") => `<div class="kpi"><div class="kpi-lbl">${lbl}</div><div class="kpi-val ${c}">${val}</div><div class="kpi-sub">${sub}</div></div>`;
   $("kpi-slot").innerHTML =
-    k(`Net Kazanç ($${fmt(x.margin_usd, 0)} teminat)`, money(N), `Kâr ${money(W)} | Zarar ${money(L)}`, cls(N)) +
+    k(`Net Kazanç ($${fmt(x.margin_usd, 0)} teminat)`, money(N), `Ücret dahil · ödenen ücret: -$${fmt(fees, 2)}`, cls(N)) +
     k("Toplam İşlem", fmt(n, 0), `${first} tarihinden beri · son 7G: ${wk}`, "neu") +
     k("Kazanma Oranı", "%" + fmt(n ? wins.length / n * 100 : 0, 1), `✅ ${wins.length} | ❌ ${losses.length}`, wins.length * 2 >= n ? "pos" : "neg") +
-    k("Kâr Faktörü (PF)", pfTxt(pf), `$${fmt(W, 0)} / $${fmt(Math.abs(L), 0)} · 1'in üstü kârlı`, pf >= 1 ? "pos" : "neg") +
+    k("Kâr Faktörü (PF)", pfTxt(pf), `ücret dahil · $${fmt(W, 0)} / $${fmt(Math.abs(L), 0)} · 1'in üstü kârlı`, pf >= 1 ? "pos" : "neg") +
     k("Maks. Düşüş (DD)", "-$" + fmt(dd, 2), `Zirve kazanç: ${money(peak)}`, "neg") +
     k("Ort. Kâr / Zarar", `<span class="pos">${usd$(aw)}</span>/<span class="neg">${usd$(al)}</span>`, `Beklenti: ${usd$(n ? N / n : 0)}/işlem`) +
     k("Long / Short", `${longs.length}L / ${shorts.length}S`, `L: %${fmt(wr(longs), 0)} | S: %${fmt(wr(shorts), 0)} kazanma`, "neu") +
@@ -713,7 +720,7 @@ function renderPL(x) {
   const cl = closedAll, wins = cl.filter(e => e.u > 0), losses = cl.filter(e => e.u <= 0);
   const sum = a => a.reduce((t, e) => t + e.u, 0), W = sum(wins), L = sum(losses), N = W + L;
   const since = cl.length ? `${dm(trDay(cl[0].t))} tarihinden bu yana ${cl.length} kapanan işlem` : "";
-  $("f-pl-note").textContent = since && "tüm işlemler · " + since;
+  $("f-pl-note").textContent = since && `tüm işlemler · ${since} · işlem ücreti dahil net (%${fmt((x.fee_rate ?? 0.0006) * 100, 2)} giriş + çıkış), toplam ücret -$${fmt(cl.reduce((t, e) => t + e.fee, 0), 2)}`;
   $("f-wk-note").textContent = since ? since + " · hafta pazartesi–pazar (TR saati)" : "";
   $("f-pl").innerHTML = cl.length
     ? `<span class="pos">${money(W)}</span> <span class="muted small">(${wins.length} kârlı)</span> − <span class="neg">$${fmt(Math.abs(L), 2)}</span> <span class="muted small">(${losses.length} zararlı)</span> = <span class="${cls(N)}">${money(N)}</span><div class="small" style="margin-top:6px;font-family:Inter,system-ui,sans-serif;font-weight:500">Profit factor (kâr ÷ zarar): ${pfHtml(W, L)} <span class="muted">· 1'in üstü kârlı, altı zararlı</span></div>`
@@ -723,7 +730,7 @@ function renderPL(x) {
   const rows = a => `<tr><th>Kapanış</th><th class="sticky-col">Sembol</th><th>Yön</th><th>Giriş → Çıkış</th><th>Kâr/Zarar</th></tr>` + (a.length
     ? a.slice().reverse().map(e => `<tr><td>${dt(e.t)}</td><td class="sticky-col">${symBtn(e.sym)}</td><td>${sideF(e.dir)}</td>
         <td>${fmt(e.entry, e.dp)} → ${fmt(e.exit, e.dp)}<span class="sub2">${reasonShort(e.reason)}</span></td>
-        <td class="${cls(e.u)}"><b>${pct(e.pct)}</b><span class="sub2 ${cls(e.u)}">${money(e.u)}</span></td></tr>`).join("")
+        <td class="${cls(e.u)}"><b>${pct(e.pct)}</b><span class="sub2 ${cls(e.u)}">${money(e.u)}</span><span class="sub2">ücret -$${fmt(e.fee, 2)}</span></td></tr>`).join("")
     : '<tr><td colspan="5" class="txt empty-msg">İşlem yok.</td></tr>');
   $("f-wins").innerHTML = rows(wins); $("f-losses").innerHTML = rows(losses);
   const weeks = {};
@@ -742,7 +749,7 @@ function renderPL(x) {
 }
 function renderBot(x, fresh = true) {
   bot = x;
-  closedAll = (x.closed || x.history.filter(e => e.kind === "KAPAT")).map(e => ({ ...e, u: usdOfClose(e, x) })).sort((a, b) => a.t - b.t);
+  closedAll = (x.closed || x.history.filter(e => e.kind === "KAPAT")).map(e => ({ ...e, u: usdOfClose(e, x), fee: feeOf(e, x) })).sort((a, b) => a.t - b.t);
   $("sym").textContent = coinName(sym);
   renderMeta(x); renderKpis(x); renderCharts();
   renderCoins(x); renderScores(x); renderPositions(); drawBot();

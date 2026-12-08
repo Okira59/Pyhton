@@ -47,6 +47,7 @@ TRAIL_GAP_ROE = float(os.getenv("TRAIL_GAP_ROE", "15"))      # stop, en yüksek 
 TRAIL_STEP = float(os.getenv("TRAIL_STEP", "0.5"))           # kâr her 1 ROE arttıkça takip mesafesi bu kadar daralır
 TRAIL_MIN_ROE = float(os.getenv("TRAIL_MIN_ROE", "3"))       # en dar takip mesafesi (ROE)
 MARGIN_USD = float(os.getenv("MARGIN_USD", "40"))  # işlem başına isolated teminat ($)
+FEE_RATE = float(os.getenv("FEE_RATE", "0.0006"))  # Bitget taker işlem ücreti (giriş ve çıkışta ayrı ayrı)
 MAX_OPEN = int(os.getenv("MAX_OPEN", "10"))  # aynı anda en fazla açık işlem
 MAX_SAME_DIR = int(os.getenv("MAX_SAME_DIR", "0")) or MAX_OPEN  # bir yönde en fazla açık işlem (0 = yön limiti yok)
 BTC_FILTER = os.getenv("BTC_FILTER", "0") == "1"  # yeni işlemler sadece BTC trendi yönünde açılır
@@ -208,6 +209,20 @@ def usd(r: float, margin: float = MARGIN_USD) -> float:
     return margin * r / 100
 
 
+def fee_usd(entry: float, exit_price: float, margin: float = MARGIN_USD) -> float:
+    """Giriş + çıkış taker ücreti ($): pozisyon büyüklüğü × FEE_RATE, iki yön."""
+    return margin * LEVERAGE * FEE_RATE * (1 + exit_price / entry)
+
+
+def net_usd(e: dict) -> float:
+    """Kapanan işlemin ücret düşülmüş kârı/zararı. Ücret alanı olmayan eski kayıtlarda ücret tahmin edilir."""
+    gross = e.get("usd", usd(e["pct"]))
+    if "fee" in e:
+        return gross - e["fee"]
+    margin = abs(gross * 100 / e["pct"]) if e.get("pct") else MARGIN_USD
+    return gross - fee_usd(e["entry"], e["exit"], margin)
+
+
 def _side(d: int) -> str:
     return "🟢 LONG" if d == 1 else "🔴 SHORT"
 
@@ -231,7 +246,9 @@ def _close_text(sym: str, dp: int, pos: dict, row: pd.Series, exit_price: float,
             f"Sebep: {reason}\n"
             f"Giriş: {pos['entry']:.{dp}f}  →  Çıkış: {exit_price:.{dp}f}\n"
             f"{'Kâr' if r >= 0 else 'Zarar'}: {r:+.2f}% ({LEVERAGE:g}x)  =  {usd(r, pos.get('margin', MARGIN_USD)):+.2f}$"
-            f"  ·  fiyat {r / LEVERAGE:+.2f}%")
+            f"  ·  fiyat {r / LEVERAGE:+.2f}%\n"
+            f"Ücret: -{fee_usd(pos['entry'], exit_price, pos.get('margin', MARGIN_USD)):.2f}$  ·  Net: "
+            f"{usd(r, pos.get('margin', MARGIN_USD)) - fee_usd(pos['entry'], exit_price, pos.get('margin', MARGIN_USD)):+.2f}$")
 
 
 def update_trail(sym: str, dp: int, pos: dict, extreme: float, t: pd.Timestamp):
@@ -305,7 +322,8 @@ def _close_event(sym: str, dp: int, pos: dict, row, exit_price: float, reason: s
     return (row["close_time"], "KAPAT", _close_text(sym, dp, pos, row, exit_price, reason),
             {"sym": sym, "dp": dp, "dir": pos["dir"], "entry": pos["entry"], "exit": exit_price,
              "pct": round(roe(pos["dir"], pos["entry"], exit_price), 2), "reason": reason,
-             "usd": round(usd(roe(pos["dir"], pos["entry"], exit_price), pos.get("margin", MARGIN_USD)), 2)})
+             "usd": round(usd(roe(pos["dir"], pos["entry"], exit_price), pos.get("margin", MARGIN_USD)), 2),
+             "fee": round(fee_usd(pos["entry"], exit_price, pos.get("margin", MARGIN_USD)), 2)})
 
 
 def live_stop_check(sym: str, dp: int, pos: dict, now: pd.Timestamp):
@@ -416,8 +434,8 @@ def _count(daily: dict, t, kind: str, info: dict):
         c["limit_long" if info["dir"] == 1 else "limit_short"] += 1
     elif kind == "KAPAT":
         c["closed"] += 1
-        c["wins" if info["pct"] >= 0 else "losses"] += 1
-        c["usd"] = round(c["usd"] + info.get("usd", usd(info["pct"])), 2)
+        c["wins" if net_usd(info) > 0 else "losses"] += 1
+        c["usd"] = round(c["usd"] + net_usd(info), 2)
     elif kind == "TAKIP":
         c["trail"] += 1
 
@@ -466,13 +484,15 @@ def _weekly_text(start: pd.Timestamp, state: dict) -> str:
     end = start + pd.Timedelta(days=7)
     t0, t1 = dashboard.ts(start), dashboard.ts(end)
     rows = [c for c in state.get("closed", []) if t0 <= c["t"] < t1]
-    win = [c["usd"] for c in rows if c["usd"] > 0]
-    loss = [c["usd"] for c in rows if c["usd"] <= 0]
+    win = [net_usd(c) for c in rows if net_usd(c) > 0]
+    loss = [net_usd(c) for c in rows if net_usd(c) <= 0]
     return "\n".join([f"📅 HAFTALIK KÂR/ZARAR – Futures",
                       f"{start:%d.%m.%Y} Pazartesi – {end - pd.Timedelta(days=1):%d.%m.%Y} Pazar", "",
                       f"Kapanan işlem: {len(rows)}",
                       f"✅ Kârlı: {len(win)} işlem  +{sum(win):.2f}$",
-                      f"❌ Zararlı: {len(loss)} işlem  {sum(loss):.2f}$", "",
+                      f"❌ Zararlı: {len(loss)} işlem  {sum(loss):.2f}$",
+                      f"Profit factor: {sum(win) / -sum(loss):.2f}" if loss and sum(loss) else "Profit factor: –",
+                      f"(işlem ücreti dahil net, %{FEE_RATE * 100:g} giriş + %{FEE_RATE * 100:g} çıkış)", "",
                       f"Kâr − Zarar = Kazanç: {sum(win):.2f}$ − {-sum(loss):.2f}$ = {sum(win) + sum(loss):+.2f}$"])
 
 
@@ -631,6 +651,7 @@ def export_dashboard(results: dict, top: list, places: dict, state: dict, btc=No
         "trail_min_roe": TRAIL_MIN_ROE,
         "sl_roe": SL_ROE,
         "margin_usd": MARGIN_USD,
+        "fee_rate": FEE_RATE,
         "max_open": MAX_OPEN,
         "max_same_dir": MAX_SAME_DIR,
         "btc_filter": BTC_FILTER,
@@ -640,7 +661,7 @@ def export_dashboard(results: dict, top: list, places: dict, state: dict, btc=No
         "history": state["history"],
         "closed": state.get("closed", []),
         "stats": {**dashboard.stats(state["history"]),
-                  "total_usd": round(sum(e.get("usd", usd(e["pct"])) for e in state["history"] if e["kind"] == "KAPAT"), 2)},
+                  "total_usd": round(sum(net_usd(e) for e in state["history"] if e["kind"] == "KAPAT"), 2)},
     })
 
 
