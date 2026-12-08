@@ -299,6 +299,8 @@ function renderBot(x, fresh = true) {
 
 // ---- kâr/zarar özetleri ----
 const money = v => (v >= 0 ? "+$" : "-$") + fmt(Math.abs(v), 2);
+const pfHtml = (w, l) => { const pf = l ? w / Math.abs(l) : (w > 0 ? Infinity : 0);
+  return `<b class="${pf >= 1 ? "green" : "red"}">${pf === Infinity ? "∞" : fmt(pf, 2)}</b>`; };
 const usdOfClose = (e, x) => e.usd !== undefined ? e.usd : x.margin_usd * e.pct / 100;
 const trDay = t => new Date((t + 3 * 3600) * 1000);  // Türkiye saati (UTC+3)
 const dm = d => `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -310,7 +312,7 @@ function renderPL(x) {
   $("f-pl-note").textContent = since && "tüm işlemler · " + since;
   $("f-wk-note").textContent = since ? since + " · hafta pazartesi–pazar (TR saati)" : "";
   $("f-pl").innerHTML = cl.length
-    ? `<span class="green">${money(W)}</span> <span class="muted">(${wins.length} kârlı)</span> − <span class="red">$${fmt(Math.abs(L), 2)}</span> <span class="muted">(${losses.length} zararlı)</span> = <span class="${N >= 0 ? "green" : "red"}">${money(N)}</span>`
+    ? `<span class="green">${money(W)}</span> <span class="muted">(${wins.length} kârlı)</span> − <span class="red">$${fmt(Math.abs(L), 2)}</span> <span class="muted">(${losses.length} zararlı)</span> = <span class="${N >= 0 ? "green" : "red"}">${money(N)}</span><div class="small" style="margin-top:6px">Profit factor (kâr ÷ zarar): ${pfHtml(W, L)} <span class="muted">· 1'in üstü kârlı, altı zararlı</span></div>`
     : '<span class="muted small">Henüz kapanan işlem yok.</span>';
   $("f-win-tot").innerHTML = `<b class="green">${wins.length} işlem · toplam ${money(W)}</b>`;
   $("f-loss-tot").innerHTML = `<b class="red">${losses.length} işlem · toplam ${money(L)}</b>`;
@@ -327,12 +329,12 @@ function renderPL(x) {
     w.n++; if (e.u > 0) { w.nw++; w.w += e.u; } else w.l += e.u;
   }
   const keys = Object.keys(weeks).map(Number).sort((a, b) => b - a);
-  $("f-weeks").innerHTML = "<tr><th>Hafta</th><th>İşlem</th><th>Kâr</th><th>Zarar</th><th>Net</th></tr>" + (keys.length ? keys.map((k, i) => {
+  $("f-weeks").innerHTML = "<tr><th>Hafta</th><th>İşlem</th><th>Kâr</th><th>Zarar</th><th>Net</th><th>Profit factor</th></tr>" + (keys.length ? keys.map((k, i) => {
     const w = weeks[k], end = new Date(k + 6 * 864e5), net = w.w + w.l;
     return `<tr${i === 0 ? ' style="background:rgba(245,197,66,.08)"' : ""}><td>${dm(new Date(k))}–${dm(end)}${i === 0 ? ' <span class="muted small">(bu hafta)</span>' : ""}</td>
       <td>${w.n} <span class="muted small">(${w.nw} kârlı / ${w.n - w.nw} zararlı)</span></td><td class="green">${money(w.w)}</td><td class="red">${money(w.l)}</td>
-      <td class="${net >= 0 ? "green" : "red"}"><b>${money(net)}</b></td></tr>`;
-  }).join("") : '<tr><td colspan="5" class="muted">Henüz kapanan işlem yok.</td></tr>');
+      <td class="${net >= 0 ? "green" : "red"}"><b>${money(net)}</b></td><td>${pfHtml(w.w, w.l)}</td></tr>`;
+  }).join("") : '<tr><td colspan="6" class="muted">Henüz kapanan işlem yok.</td></tr>');
 }
 
 // ---- gong ----
