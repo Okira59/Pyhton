@@ -3,87 +3,327 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Futures Botu</title>
+<meta name="theme-color" content="#0b0e14">
+<title>MIRA Futures | Canlı Panel</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<link rel="stylesheet" href="style.css">
+<style>
+  :root {
+    --bg:#0b0e14; --card:#141923; --card2:#1a2130; --border:#232b3b;
+    --text:#e2e8f0; --mute:#94a3b8; --green:#00e676; --red:#ff5252;
+    --blue:#38bdf8; --amber:#fbbf24; --purple:#a78bfa;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html, body { background:var(--bg); color:var(--text); font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif; font-size:13.5px; overflow-x:hidden; }
+  body { padding:14px; max-width:1440px; margin:0 auto; padding-bottom:32px; }
+  .num, td { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-variant-numeric:tabular-nums; }
+  .green, .pos { color:var(--green); } .red, .neg { color:var(--red); } .neu { color:var(--blue); } .amb { color:var(--amber); }
+  .muted { color:var(--mute); } .small { font-size:11.5px; }
+
+  /* Başlık */
+  .header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:var(--card); border:1px solid var(--border); padding:14px 16px; border-radius:12px; margin-bottom:12px; }
+  .title { font-size:18px; font-weight:700; display:flex; flex-wrap:wrap; align-items:center; gap:8px; line-height:1.3; }
+  .badge { padding:3px 9px; border-radius:6px; font-size:11px; font-weight:700; letter-spacing:.2px; display:inline-block; }
+  .badge-sanal { background:rgba(56,189,248,.16); color:var(--blue); border:1px solid rgba(56,189,248,.5); }
+  .badge-ok { background:rgba(0,230,118,.14); color:var(--green); }
+  .badge-warn { background:rgba(251,191,36,.15); color:var(--amber); }
+  .badge.buy { background:rgba(0,230,118,.16); color:var(--green); }
+  .badge.sell { background:rgba(255,82,82,.18); color:var(--red); }
+  .badge.neutral { background:rgba(148,163,184,.15); color:var(--mute); }
+  .meta-bar { display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--mute); font-size:12px; margin-top:8px; }
+  .meta-bar strong { color:var(--text); }
+  .hdr-right { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  .price { font-size:20px; font-weight:700; font-family:ui-monospace,monospace; }
+  nav { display:inline-flex; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:2px; gap:2px; }
+  nav a { color:var(--mute); text-decoration:none; padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:600; }
+  nav a.active { background:var(--card2); color:var(--text); box-shadow:0 0 0 1px rgba(56,189,248,.35); }
+  nav a:hover:not(.active) { color:var(--text); }
+
+  /* Özet kartları */
+  .kpi-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; min-width:0; }
+  .kpi-lbl { color:var(--mute); font-size:10.5px; margin-bottom:4px; text-transform:uppercase; letter-spacing:.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpi-val { font-size:19px; font-weight:700; font-family:ui-monospace,monospace; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpi-sub { font-size:11px; color:var(--mute); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* Bölümler */
+  .section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:12px; }
+  .sec-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+  .sec-title { font-size:14.5px; font-weight:700; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .sec-meta { font-size:12px; color:var(--mute); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .sec-meta strong { color:var(--text); }
+  .controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .btn-group { display:inline-flex; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:2px; gap:2px; }
+  .btn { background:transparent; color:var(--mute); border:none; border-radius:6px; padding:6px 10px; font-size:11.5px; font-weight:600; cursor:pointer; transition:all .15s; min-height:30px; font-family:inherit; }
+  .btn.active { background:var(--card2); color:var(--text); box-shadow:0 0 0 1px rgba(56,189,248,.35); }
+  .btn:hover:not(.active) { color:var(--text); }
+  .toggle-btn { background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:5px 10px; font-size:11.5px; font-weight:600; cursor:pointer; min-height:30px; font-family:inherit; }
+  .toggle-btn.on { color:var(--green); border-color:rgba(0,230,118,.5); }
+  select.toggle-btn { max-width:260px; }
+
+  /* Grafikler */
+  .chart-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+  .cstat { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:8px 10px; min-width:0; }
+  .cstat-l { font-size:10.5px; color:var(--mute); text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cstat-v { font-size:14px; font-weight:700; margin-top:2px; font-family:ui-monospace,monospace; white-space:nowrap; }
+  .charts-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
+  .chart-box { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px; position:relative; min-width:0; }
+  .chart-hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:12.5px; font-weight:600; gap:8px; }
+  .chart-hdr small { color:var(--mute); font-weight:500; font-size:11px; }
+  .chart-svg-wrap { position:relative; width:100%; overflow:hidden; }
+  .chart-svg-wrap svg { width:100%; height:auto; display:block; user-select:none; touch-action:pan-y; }
+  .chart-tip { display:none; position:absolute; top:40px; left:12px; background:rgba(11,14,20,.94); border:1px solid var(--blue); border-radius:8px; padding:7px 10px; font-size:11.5px; line-height:1.45; pointer-events:none; z-index:10; box-shadow:0 6px 20px rgba(0,0,0,.5); font-family:ui-monospace,monospace; }
+  .chart-tip.show { display:block; }
+  .chart-note { font-size:11px; color:var(--mute); margin-top:8px; }
+  #chart { height:420px; }
+  .osc { height:130px; }
+  .osc-title { font-size:11.5px; color:var(--mute); margin:10px 0 2px; }
+  .legend { font-size:11.5px; color:var(--mute); }
+  .coin-grid { display:grid; grid-template-columns:minmax(0,3fr) minmax(280px,1fr); gap:12px; }
+  #f-scores td, #f-scores th { text-align:center; padding:6px 4px; }
+  #f-scores td:first-child, #f-scores th:first-child { text-align:left; }
+  .result { font-size:14px; font-weight:700; padding:10px 12px; border-radius:8px; margin-top:10px; text-align:center; }
+  .result.buy { background:rgba(0,230,118,.14); color:var(--green); }
+  .result.sell { background:rgba(255,82,82,.16); color:var(--red); }
+  .result.neutral { background:var(--bg); color:var(--mute); border:1px solid var(--border); }
+
+  /* Açık pozisyon kartları (mobil) */
+  .pos-cards { display:none; gap:10px; flex-direction:column; }
+  .pcard { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px; cursor:pointer; }
+  .pcard-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+  .pcard-sym { font-size:15px; font-weight:700; display:flex; align-items:center; gap:6px; }
+  .pcard-pnl { font-size:15px; font-weight:700; font-family:ui-monospace,monospace; text-align:right; }
+  .pcard-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; font-size:11.5px; border-top:1px solid #1c2331; padding-top:8px; }
+  .pcard-item span { display:block; color:var(--mute); font-size:10px; margin-bottom:2px; }
+  .pcard-item strong { font-family:ui-monospace,monospace; font-size:12px; }
+
+  /* Tablolar */
+  .table-wrap { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; border-radius:8px; }
+  .table-wrap.tall { max-height:560px; overflow-y:auto; }
+  .table-wrap.mid { max-height:420px; overflow-y:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; white-space:nowrap; }
+  th { text-align:left; padding:8px 10px; color:var(--mute); border-bottom:1px solid var(--border); font-weight:600; font-size:11.5px; background:var(--card); position:sticky; top:0; z-index:3; font-family:Inter,system-ui,sans-serif; }
+  td { padding:8px 10px; border-bottom:1px solid #1c2331; }
+  td.txt { font-family:Inter,system-ui,sans-serif; }
+  th.sticky-col, td.sticky-col { position:sticky; left:0; z-index:2; background:var(--card); box-shadow:2px 0 6px rgba(0,0,0,.25); }
+  th.sticky-col { z-index:4; }
+  tr.hl td { background:rgba(56,189,248,.07); }
+  tr.hl td.sticky-col { background:#172131; }
+  .pill { padding:2px 7px; border-radius:4px; font-size:11px; font-weight:700; display:inline-block; font-family:ui-monospace,monospace; }
+  .pill-long { background:rgba(0,230,118,.16); color:var(--green); }
+  .pill-short { background:rgba(255,82,82,.18); color:var(--red); }
+  .pill-bt { background:rgba(148,163,184,.15); color:var(--mute); }
+  .pill-live { background:rgba(56,189,248,.2); color:var(--blue); }
+  .bar-cell { display:flex; align-items:center; gap:8px; }
+  .mini-bar-bg { width:72px; height:6px; background:#1e2636; border-radius:3px; overflow:hidden; flex-shrink:0; }
+  .mini-bar-fill { height:100%; border-radius:3px; }
+  .sym-link { background:none; border:none; color:#7dd3fc; font:inherit; font-weight:700; cursor:pointer; padding:2px 4px; border-radius:6px; text-align:left; white-space:nowrap; }
+  .sym-link:hover { background:rgba(125,211,252,.14); text-decoration:underline; }
+  .sub2 { display:block; color:var(--mute); font-size:10.5px; }
+
+  .pl-big { font-size:20px; font-weight:700; font-family:ui-monospace,monospace; line-height:1.5; }
+  .split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
+  .split .section { margin-bottom:0; }
+  .logs { max-height:220px; overflow-y:auto; font-family:ui-monospace,monospace; font-size:11.5px; color:#cbd5e1; line-height:1.6; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px; white-space:pre-wrap; }
+  .hidden { display:none !important; }
+  .empty-msg { color:var(--mute); font-size:12.5px; padding:6px 0; }
+  .foot { color:var(--mute); font-size:11px; line-height:1.6; margin-top:12px; }
+  #error { display:none; background:rgba(255,82,82,.14); color:var(--red); border:1px solid rgba(255,82,82,.4); padding:10px 14px; border-radius:10px; margin-bottom:12px; }
+  #flash { display:none; font-size:16px; font-weight:700; text-align:center; padding:12px; border-radius:10px; margin-bottom:12px; }
+  #flash.buy { background:rgba(0,230,118,.14); color:var(--green); }
+  #flash.sell { background:rgba(255,82,82,.16); color:var(--red); }
+
+  @media (max-width:1024px) {
+    .charts-grid, .coin-grid { grid-template-columns:minmax(0,1fr); }
+  }
+  @media (max-width:768px) {
+    body { padding:10px; font-size:13px; }
+    .header { padding:12px; }
+    .hdr-right { align-items:flex-start; }
+    .title { font-size:15.5px; }
+    .meta-bar { font-size:11.5px; gap:6px 10px; }
+    .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .kpi { padding:10px 11px; }
+    .kpi-val { font-size:16px; }
+    .kpi-sub { font-size:10.5px; }
+    .section { padding:12px; border-radius:10px; }
+    .sec-title { font-size:13.5px; }
+    .chart-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+    .cstat-v { font-size:13px; }
+    .pos-table-wrap { display:none; }
+    .pos-cards { display:flex; }
+    th, td { padding:7px 8px; font-size:11.5px; }
+    .mini-bar-bg { width:48px; }
+    .split { grid-template-columns:minmax(0,1fr); }
+    #chart { height:340px; }
+    .pl-big { font-size:16px; }
+  }
+</style>
 </head>
 <body>
-<header>
-  <h1>Futures Botu (10x) · <span id="sym">–</span></h1>
-  <select id="coin" class="btn" title="Coin seç"></select>
-  <div><span class="price" id="price">–</span> <span class="muted small" id="candle"></span></div>
-  <nav>
-    <a href="index.html">Altın Sinyal</a>
-    <a href="dip-tavan.html">Dip-Tavan</a>
-    <a href="dip-tavan2.html">Dip-Tavan 2</a>
-    <a href="dip-tavan3.html">Dip-Tavan 3</a>
-    <a href="futures.html" class="active">Futures</a>
-    <a href="https://okira59.github.io/gol/">Gol Analiz</a>
-    <a href="https://okira59.github.io/hayvan/">Sürü Takip</a>
-  </nav>
-  <button id="sound" class="btn">🔔 Gong sesini aç</button>
-  <div class="muted small" style="margin-left:auto;text-align:right">
-    Bot verisi: Bitget Futures · <span id="ncoin">–</span> coin · Son güncelleme: <span id="updated">–</span><br>
-    Grafik, göstergeler ve kâr/zarar 10 sn'de bir canlı · bot her 5 dakikada çalışır
+<div class="header">
+  <div>
+    <div class="title">🌌 MIRA FUTURES <span class="badge badge-sanal">SİMÜLASYON</span> <span class="badge badge-ok" id="live-badge">● CANLI VERİ</span> <span class="badge badge-warn" id="f-btc"></span></div>
+    <div class="meta-bar" id="meta">
+      <span>TR: <strong id="clock">–</strong></span>
+    </div>
   </div>
-</header>
+  <div class="hdr-right">
+    <nav>
+      <a href="index.html">Altın Sinyal</a>
+      <a href="dip-tavan.html">Dip-Tavan</a>
+      <a href="dip-tavan2.html">Dip-Tavan 2</a>
+      <a href="dip-tavan3.html">Dip-Tavan 3</a>
+      <a href="futures.html" class="active">Futures</a>
+      <a href="https://okira59.github.io/gol/">Gol Analiz</a>
+      <a href="https://okira59.github.io/hayvan/">Sürü Takip</a>
+    </nav>
+    <div class="meta-bar" style="margin-top:0">
+      <span>Bot verisi: Bitget Futures · <strong id="ncoin">–</strong> coin · Son güncelleme: <strong id="updated">–</strong></span>
+      <button id="sound" class="toggle-btn">🔔 Gong sesini aç</button>
+    </div>
+  </div>
+</div>
 <div id="error"></div>
 <div id="flash"></div>
-<main>
-  <section class="card wide">
-    <h2>Haftalık kâr/zarar <span class="muted small" id="f-wk-note"></span></h2>
-    <div class="scroll"><table id="f-weeks"></table></div>
-  </section>
 
-  <section class="card wide">
-    <h2><span>Grafik <span class="tabs" id="tabs"></span></span>
-      <span class="muted small">
-        <span style="color:#3b82f6">EMA 9</span> · <span style="color:#f59e0b">EMA 21</span> ·
-        <span style="color:#a78bfa">Bollinger (20,2)</span> · Hacim · ▲ LONG · ▼ SHORT</span></h2>
-    <div id="chart"></div>
-    <div class="osc-title">RSI (14) · 30 / 50 / 70</div>
-    <div id="rsi" class="osc"></div>
-    <div class="osc-title">StochRSI (14,14,3,3) · <span style="color:#3b82f6">%K</span> · <span style="color:#f59e0b">%D</span> · AL 0 / SAT 100</div>
-    <div id="stoch" class="osc"></div>
-    <div class="osc-title">MACD DEMA (12,26,9) · <span style="color:#3b82f6">MACD</span> · <span style="color:#f59e0b">Sinyal</span> · histogram</div>
-    <div id="macd" class="osc"></div>
-  </section>
+<div class="kpi-grid" id="kpi-slot"></div>
 
-  <section class="card">
-    <h2>Gösterge yönleri <span class="muted small">6 zaman dilimi · 6 gösterge <span id="f-live"></span></span></h2>
-    <table id="f-scores"></table>
-    <div id="f-result" class="result"></div>
-  </section>
+<div class="section" id="chart-section">
+  <div class="sec-head">
+    <div class="sec-title">📈 Kazanç Grafikleri</div>
+    <div class="controls">
+      <div class="btn-group" id="dir-filter">
+        <button class="btn active" data-dir="0">Tümü</button>
+        <button class="btn" data-dir="1">Sadece LONG</button>
+        <button class="btn" data-dir="-1">Sadece SHORT</button>
+      </div>
+      <div class="btn-group" id="range-filter">
+        <button class="btn" data-range="7">7G</button>
+        <button class="btn" data-range="30">30G</button>
+        <button class="btn" data-range="90">90G</button>
+        <button class="btn active" data-range="0">Tümü</button>
+      </div>
+    </div>
+  </div>
+  <div id="chart-stats" class="chart-stats"></div>
+  <div class="charts-grid">
+    <div class="chart-box">
+      <div class="chart-hdr"><span>💰 Kümülatif Kazanç Eğrisi ($)</span><small id="eq-sub"></small></div>
+      <div class="chart-svg-wrap" id="eq-chart-wrap"></div>
+      <div class="chart-tip" id="eq-tip"></div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-hdr"><span>📊 Günlük Net Kazanç / Kayıp ($)</span><small id="bar-sub"></small></div>
+      <div class="chart-svg-wrap" id="bar-chart-wrap"></div>
+      <div class="chart-tip" id="bar-tip"></div>
+    </div>
+  </div>
+  <div id="chart-note" class="chart-note"></div>
+</div>
 
-  <section class="card">
-    <h2>Açık işlemler <span class="muted small" id="f-npos"></span></h2>
-    <div class="scroll"><table id="f-pos"></table></div>
-  </section>
+<div class="section">
+  <div class="sec-head">
+    <div class="sec-title">📅 Haftalık Kâr / Zarar</div>
+    <div class="sec-meta" id="f-wk-note"></div>
+  </div>
+  <div class="table-wrap mid"><table id="f-weeks"></table></div>
+</div>
 
-  <section class="card wide">
-    <h2>Geçmiş işlemler <span class="muted small">tüm coinler · 10x · son 300 olay</span></h2>
-    <div class="stats" id="f-stats"></div>
-    <div class="scroll"><table id="f-hist"></table></div>
-  </section>
+<div class="section">
+  <div class="sec-head">
+    <div class="sec-title">⚡ Açık Pozisyonlar (10 sn Canlı)</div>
+    <div class="sec-meta" id="f-npos"></div>
+  </div>
+  <div class="table-wrap pos-table-wrap"><table id="f-pos"></table></div>
+  <div class="pos-cards" id="f-pos-cards"></div>
+</div>
 
-  <section class="card wide">
-    <h2>Kâr − Zarar = Kazanç <span class="muted small" id="f-pl-note"></span></h2>
-    <div id="f-pl" style="font-size:22px;font-weight:700"></div>
-  </section>
+<div class="section" id="coin-section">
+  <div class="sec-head">
+    <div class="sec-title">🕯️ Coin Grafiği · <span id="sym" class="neu">–</span> <span class="price" id="price">–</span> <span class="muted small" id="candle"></span></div>
+    <div class="controls">
+      <select id="coin" class="toggle-btn" title="Coin seç"></select>
+      <div class="btn-group" id="tabs"></div>
+    </div>
+  </div>
+  <div class="coin-grid">
+    <div class="chart-box">
+      <div class="legend"><span style="color:#3b82f6">EMA 9</span> · <span style="color:#f59e0b">EMA 21</span> · <span style="color:#a78bfa">Bollinger (20,2)</span> · Hacim · ▲ LONG · ▼ SHORT</div>
+      <div id="chart"></div>
+      <div class="osc-title">RSI (14) · 30 / 50 / 70</div>
+      <div id="rsi" class="osc"></div>
+      <div class="osc-title">StochRSI (14,14,3,3) · <span style="color:#3b82f6">%K</span> · <span style="color:#f59e0b">%D</span> · AL 0 / SAT 100</div>
+      <div id="stoch" class="osc"></div>
+      <div class="osc-title">MACD DEMA (12,26,9) · <span style="color:#3b82f6">MACD</span> · <span style="color:#f59e0b">Sinyal</span> · histogram</div>
+      <div id="macd" class="osc"></div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-hdr"><span>🧭 Gösterge Yönleri</span><small>6 zaman dilimi · 6 gösterge <span id="f-live"></span></small></div>
+      <div class="table-wrap"><table id="f-scores"></table></div>
+      <div id="f-result" class="result neutral"></div>
+    </div>
+  </div>
+</div>
 
-  <section class="card">
-    <h2>Kârlı işlemler <span class="small" id="f-win-tot"></span></h2>
-    <div class="scroll"><table id="f-wins"></table></div>
-  </section>
+<div class="section">
+  <div class="sec-head">
+    <div class="sec-title">🌌 Canlı Göstergeler (Bot Taraması)</div>
+    <div class="sec-meta">
+      <span id="scan-meta"></span>
+      <button class="toggle-btn" id="toggle-scanner">Gizle / Göster</button>
+    </div>
+  </div>
+  <div id="scanner-slot" class="table-wrap tall"><table id="f-scan"></table></div>
+</div>
 
-  <section class="card">
-    <h2>Zararlı işlemler <span class="small" id="f-loss-tot"></span></h2>
-    <div class="scroll"><table id="f-losses"></table></div>
-  </section>
+<div class="section">
+  <div class="sec-head">
+    <div class="sec-title">🏆 Sembol Bazlı Performans</div>
+    <div class="sec-meta" id="sym-meta"></div>
+  </div>
+  <div class="table-wrap tall"><table id="f-sym"></table></div>
+</div>
 
-  <p class="muted small wide">Simülasyondur, gerçek emir açılmaz. Her işlem isolated $40 teminat (10x = $400 pozisyon) ile açılır, aynı anda en fazla 10 işlem açık olur; limit doluyken gelen sinyaller sadece Telegram'a bildirilir. Aynı anda birden fazla sinyal gelirse puanı en yüksek olanlar önce açılır. Gerçek işlemde limit emirle girilmesi önerilir (daha düşük ücret). Sabit kâr hedefi yoktur: ilk stop -%13 ROE'de tetiklenir (Bitget'te kaymayla en fazla yaklaşık -%15); kâr +%20 ROE'ye ulaşınca kademeli iz süren stop devreye girer: en yüksek kârın %15 ROE gerisinden başlar, kâr her %2 arttıkça mesafe 1 puan daralır (en az %3). Kâr/zarar yüzdeleri 10x kaldıraçlı (ROE) hesaplanır;
-  işlem ücreti (giriş+çıkış ≈ %1,2 ROE) ve fonlama dahil değildir. Geçmiş tablo botun canlı açıp kapattığı işlemlerdir. Yatırım tavsiyesi değildir.</p>
-</main>
+<div class="section">
+  <div class="sec-head">
+    <div class="sec-title" id="hist-title">📜 Geçmiş İşlemler</div>
+    <div class="controls">
+      <div class="btn-group" id="hist-limit">
+        <button class="btn active" data-lim="30">30</button>
+        <button class="btn" data-lim="100">100</button>
+        <button class="btn" data-lim="500">500</button>
+        <button class="btn" data-lim="999999">Tümü</button>
+      </div>
+    </div>
+  </div>
+  <div class="table-wrap tall"><table id="f-hist"></table></div>
+</div>
+
+<div class="section">
+  <div class="sec-head">
+    <div class="sec-title">⚖️ Kâr − Zarar = Kazanç</div>
+    <div class="sec-meta" id="f-pl-note"></div>
+  </div>
+  <div id="f-pl" class="pl-big"></div>
+</div>
+
+<div class="split" style="margin-bottom:12px">
+  <div class="section">
+    <div class="sec-head"><div class="sec-title">✅ Kârlı İşlemler</div><div class="sec-meta" id="f-win-tot"></div></div>
+    <div class="table-wrap mid"><table id="f-wins"></table></div>
+  </div>
+  <div class="section">
+    <div class="sec-head"><div class="sec-title">❌ Zararlı İşlemler</div><div class="sec-meta" id="f-loss-tot"></div></div>
+    <div class="table-wrap mid"><table id="f-losses"></table></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-head"><div class="sec-title">🖥️ Son Olaylar</div><div class="sec-meta">son 300 bot olayı</div></div>
+  <div class="logs" id="logs-slot"></div>
+</div>
+
+<p class="foot" id="foot"></p>
 <script src="common.js"></script>
 <script>
 const TFS = { "5dk": ["5m", 300], "15dk": ["15m", 900], "30dk": ["30m", 1800], "45dk": ["15m", 2700], "1s": ["1H", 3600], "4s": ["4H", 14400] };
@@ -93,9 +333,10 @@ const coinName = s => s.endsWith("USDT") ? s.slice(0, -4) : s;
 const dpOf = s => { const c = bot && bot.coins.find(c => c.s === s); return c ? c.dp : bot && bot.positions[s] ? bot.positions[s].dp : 2; };
 const fp = (v, s = sym) => fmt(v, dpOf(s));
 const usdF = (r, p) => { const v = (p && p.margin || (bot ? bot.margin_usd : 20)) * r / 100; return (v >= 0 ? "+$" : "-$") + fmt(Math.abs(v), 2); };
-const roeOf = (p, price) => p.dir * (price - p.entry) / p.entry * 100 * (bot ? bot.leverage : 10);
+const roeOf = (p, price) => p.dir * (price - p.entry) / p.entry * 100 * (bot ? bot.leverage : 10) + 0;
 const priceOf = s => s === sym && livePrice ? livePrice : ticks[s] || bot && bot.prices[s];
 
+const NEB = { layout: { background: { color: "#0b0e14" }, textColor: "#94a3b8" }, grid: { vertLines: { color: "#161c28" }, horzLines: { color: "#161c28" } }, rightPriceScale: { borderColor: "#232b3b", minimumWidth: 70 }, timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#232b3b" } };
 // ---- göstergeler (Python indicators.py ile aynı formüller) ----
 function indicators(c) {
   const close = c.map(x => x[4]), r = rsiA(close);
@@ -156,8 +397,8 @@ async function candles() {
 // ---- grafikler ----
 let ch;
 function setupCharts() {
-  const main = LightweightCharts.createChart($("chart"), chartOpts());
-  const mk = id => LightweightCharts.createChart($(id), chartOpts());
+  const main = LightweightCharts.createChart($("chart"), chartOpts(NEB));
+  const mk = id => LightweightCharts.createChart($(id), chartOpts(NEB));
   const rs = mk("rsi"), st = mk("stoch"), mc = mk("macd");
   const line = (c, color, w = 1.5, extra = {}) => c.addLineSeries(Object.assign({ color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, extra));
   ch = {
@@ -228,13 +469,30 @@ function drawBot() {
 }
 
 // ---- bot durumu ----
-const sideF = d => d === 1 ? '<span class="badge buy">LONG</span>' : '<span class="badge sell">SHORT</span>';
+const sideF = d => d === 1 ? '<span class="pill pill-long">LONG</span>' : '<span class="pill pill-short">SHORT</span>';
 const dirOf = ch_ => ch_ === "+" ? 1 : ch_ === "-" ? -1 : 0;
-function selectCoin(s) {
+const symBtn = s => `<button class="sym-link" data-s="${s}">${coinName(s)}</button>`;
+const money = v => (v >= 0 ? "+$" : "-$") + fmt(Math.abs(v), 2);
+const usd$ = v => (v >= 0 ? "+" : "-") + fmt(Math.abs(v), 2) + "$";
+const cls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
+const pfOf = (w, l) => l ? w / Math.abs(l) : (w > 0 ? Infinity : 0);
+const pfTxt = pf => pf === Infinity ? "∞" : fmt(pf, 2);
+const pfHtml = (w, l) => { const pf = pfOf(w, l); return `<b class="${pf >= 1 ? "pos" : "neg"}">${pfTxt(pf)}</b>`; };
+const usdOfClose = (e, x) => e.usd !== undefined ? e.usd : x.margin_usd * e.pct / 100;
+const trDay = t => new Date((t + 3 * 3600) * 1000);  // Türkiye saati (UTC+3)
+const dm = d => `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+const dmy = d => dm(d) + "." + d.getUTCFullYear();
+const hms = d => d.toISOString().slice(11, 19);
+const dayKey = t => { const d = trDay(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+const reasonShort = r => r.startsWith("İz süren") ? "İz Süren" : r.includes("zarar durdur") ? "İlk Stop" : r.includes("kâr hedef") ? "Kâr Hedefi" : r.split(" ·")[0];
+let closedAll = [], dirF = 0, rangeF = 0, histLim = 30;
+
+function selectCoin(s, scroll) {
   sym = s; localStorage.setItem("futSym", s); livePrice = null; liveRows = null; liveCoin = null;
-  $("coin").value = s; $("sym").textContent = s;
+  $("coin").value = s; $("sym").textContent = coinName(s);
   if (bot) renderBot(bot, false);
   live();
+  if (scroll) $("coin-section").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function renderCoins(x) {
   const list = x.coins.map(c => c.s);
@@ -249,16 +507,17 @@ function renderCoins(x) {
 }
 function renderScores(x) {
   const live = liveCoin && liveCoin.s === sym ? liveCoin : null, c = live || x.coins.find(c => c.s === sym), tfs = x.timeframes;
-  $("f-live").textContent = live ? "· canlı (oluşan mum dahil; bot mum kapanışında karar verir)" : "";
+  $("f-live").textContent = live ? "· canlı (oluşan mum dahil)" : "";
   if (!c) {
     $("f-scores").innerHTML = "";
     $("f-result").className = "result neutral";
     $("f-result").textContent = `${coinName(sym)} şu an hacmi en yüksek ${x.coins.length} coin arasında değil, bot taramıyor.`;
     return;
   }
+  const arrow = v => v === 1 ? '<span class="pill pill-long">▲</span>' : v === -1 ? '<span class="pill pill-short">▼</span>' : '<span class="pill pill-bt">·</span>';
   $("f-scores").innerHTML = "<tr><th></th>" + tfs.map(n => `<th>${n}</th>`).join("") + "</tr>" +
-    CHECKS.map((k, j) => `<tr><td>${k}</td>` + c.ind.map(s => `<td>${badge(dirOf(s[j])).replace("AL ▲", "▲").replace("SAT ▼", "▼")}</td>`).join("") + "</tr>").join("") +
-    "<tr><td><b>Puan</b></td>" + c.sc.map(v => `<td><b class="${v > 0 ? "green" : v < 0 ? "red" : ""}">${v > 0 ? "+" : ""}${v}</b></td>`).join("") + "</tr>";
+    CHECKS.map((k, j) => `<tr><td class="txt">${k}</td>` + c.ind.map(s => `<td>${arrow(dirOf(s[j]))}</td>`).join("") + "</tr>").join("") +
+    '<tr><td class="txt"><b>Puan</b></td>' + c.sc.map(v => `<td><b class="${cls(v)}">${v > 0 ? "+" : ""}${v}</b></td>`).join("") + "</tr>";
   const r = $("f-result");
   r.className = "result " + (c.sig === 1 ? "buy" : c.sig === -1 ? "sell" : "neutral");
   r.textContent = c.sig === 1 ? "🟢 LONG koşulları oluştu" : c.sig === -1 ? "🔴 SHORT koşulları oluştu"
@@ -266,61 +525,215 @@ function renderScores(x) {
 }
 function renderPositions() {
   const x = bot, ps = Object.entries(x.positions);
-  $("f-npos").textContent = `${ps.length}/${x.max_open} işlem · ${x.leverage}x · $${x.margin_usd} isolated` +
-    (x.btc_filter ? ` · BTC 1s EMA${x.btc_ema}: ${x.btc_trend === 1 ? "▲ üstünde → sadece LONG" : x.btc_trend === -1 ? "▼ altında → sadece SHORT" : "bilinmiyor → yeni işlem yok"}` : "");
-  if (!ps.length) { $("f-pos").innerHTML = '<tr><td class="muted">Açık işlem yok.</td></tr>'; return; }
-  $("f-pos").innerHTML = `<tr><th>Coin</th><th>Yön</th><th>Açılış</th><th>Giriş</th><th>Takip başlar (+%${x.trail_start_roe})</th><th>Stop</th><th>Anlık</th></tr>` +
-    ps.map(([s, p]) => {
-      const pr = priceOf(s), r = pr ? roeOf(p, pr) : null;
-      return `<tr data-s="${s}" style="cursor:pointer${s === sym ? ";background:rgba(245,197,66,.08)" : ""}"><td><b>${coinName(s)}</b></td><td>${sideF(p.dir)}</td>
-        <td>${dt(Date.parse(p.time) / 1000)}</td><td>${fp(p.entry, s)}</td><td class="green">${p.trail ? "✔ devrede" : fp(p.act ?? p.tp, s)}</td><td class="${p.trail ? "green" : "red"}">${p.trail ? "🔒 " : ""}${fp(p.sl, s)}<br><span class="muted small">${pct(roeOf(p, p.sl))}</span></td>
-        <td class="${r >= 0 ? "green" : "red"}"><b>${r === null ? "–" : pct(r) + " · " + usdF(r, p)}</b></td></tr>`;
-    }).join("");
-  document.querySelectorAll("#f-pos tr[data-s]").forEach(tr => tr.onclick = () => selectCoin(tr.dataset.s));
-}
-function renderBot(x, fresh = true) {
-  bot = x;
-  $("sym").textContent = sym;
-  renderCoins(x); renderScores(x); renderPositions(); drawBot();
-  const upd = new Date(Date.parse(x.updated));
-  $("updated").textContent = upd.toLocaleString("tr-TR") + ` (${Math.round((Date.now() - upd) / 60000)} dk önce)`;
-  $("ncoin").textContent = x.coins.length;
-  $("f-stats").innerHTML = statsHtml(x.stats) + (x.stats.closed ? `<div><span class="muted small">Toplam $</span><br><b class="${x.stats.total_usd >= 0 ? "green" : "red"}">${(x.stats.total_usd >= 0 ? "+$" : "-$") + fmt(Math.abs(x.stats.total_usd), 2)}</b></div>` : "");
-  $("f-hist").innerHTML = "<tr><th>Zaman</th><th>Coin</th><th>Olay</th><th>Fiyat</th><th>Kâr/Zarar</th></tr>" + (x.history.length ? x.history.slice().reverse().map(e =>
-    `<tr data-s="${e.sym}" style="cursor:pointer"><td>${dt(e.t)}</td><td><b>${coinName(e.sym)}</b></td>` + (e.kind === "SINYAL"
-      ? `<td>${e.dir === 1 ? "🟢" : "🔴"} ${sideF(e.dir)} AÇ</td><td>${fmt(e.price, e.dp)}</td><td></td></tr>`
-      : `<td>${e.pct >= 0 ? "✅" : "❌"} KAPAT ${sideF(e.dir)}</td><td>${fmt(e.entry, e.dp)} → ${fmt(e.exit, e.dp)}<br><span class="muted small">${e.reason}</span></td>
-         <td class="${e.pct >= 0 ? "green" : "red"}"><b>${pct(e.pct)}</b><br>${e.usd !== undefined ? (e.usd >= 0 ? "+$" : "-$") + fmt(Math.abs(e.usd), 2) : usdF(e.pct)}</td></tr>`)).join("")
-    : '<tr><td colspan="5" class="muted">Henüz işlem yok. Bot yeni işlemleri burada listeler.</td></tr>');
-  renderPL(x);
-  document.querySelectorAll("#f-hist tr[data-s], #f-wins tr[data-s], #f-losses tr[data-s]").forEach(tr => tr.onclick = () => selectCoin(tr.dataset.s));
-  if (fresh) checkGong(x);
+  let tot = 0;
+  const rows = ps.map(([s, p]) => {
+    const pr = priceOf(s), r = pr ? roeOf(p, pr) : null, u = r === null ? 0 : (p.margin || x.margin_usd) * r / 100;
+    tot += u;
+    return { s, p, pr, r, u, peak: roeOf(p, p.peak ?? p.entry), slr: roeOf(p, p.sl) };
+  });
+  $("f-npos").innerHTML = `Açık: <strong>${ps.length}/${x.max_open}</strong> · Toplam Anlık: <strong class="${cls(tot)}">${usd$(tot)}</strong>`;
+  if (!ps.length) {
+    $("f-pos").innerHTML = '<tr><td class="txt empty-msg">Açık işlem yok.</td></tr>';
+    $("f-pos-cards").innerHTML = '<div class="empty-msg">Açık işlem yok.</div>';
+    return;
+  }
+  $("f-pos").innerHTML = `<tr><th class="sticky-col">Sembol</th><th>Yön</th><th>Açılış (TR)</th><th>Teminat</th><th>Giriş</th><th>Anlık</th><th>Anlık PnL ($ / ROE%)</th><th>Takip Başlar (+%${x.trail_start_roe})</th><th>İz Süren</th><th>Güncel Stop</th><th>Zirve ROE</th></tr>` +
+    rows.map(({ s, p, pr, r, u, peak, slr }) => `<tr${s === sym ? ' class="hl"' : ""}><td class="sticky-col">${symBtn(s)}</td><td>${sideF(p.dir)}</td>
+      <td>${dt(Date.parse(p.time) / 1000)}</td><td>$${fmt(p.margin || x.margin_usd, 0)}</td><td>${fp(p.entry, s)}</td><td><b>${pr ? fp(pr, s) : "–"}</b></td>
+      <td class="${cls(r)}"><b>${r === null ? "–" : `${usd$(u)} (${pct(r)})`}</b></td>
+      <td class="amb">${fp(p.act ?? p.tp, s)}</td><td class="txt">${p.trail ? '<span class="pos">🔒 Devrede</span>' : "⏳ Bekle"}</td>
+      <td class="${p.trail ? "pos" : "neg"}">${fp(p.sl, s)} <span class="muted">(${pct(slr)})</span></td><td class="${cls(peak)}">${pct(peak)}</td></tr>`).join("");
+  $("f-pos-cards").innerHTML = rows.map(({ s, p, pr, r, u, peak, slr }) => `<div class="pcard" data-s="${s}">
+    <div class="pcard-top"><div class="pcard-sym">${coinName(s)}USDT ${sideF(p.dir)}</div><div class="pcard-pnl ${cls(r)}">${r === null ? "–" : `${usd$(u)} (${pct(r)})`}</div></div>
+    <div class="pcard-grid">
+      <div class="pcard-item"><span>Giriş</span><strong>${fp(p.entry, s)}</strong></div>
+      <div class="pcard-item"><span>Anlık</span><strong>${pr ? fp(pr, s) : "–"}</strong></div>
+      <div class="pcard-item"><span>Açılış</span><strong>${dt(Date.parse(p.time) / 1000)}</strong></div>
+      <div class="pcard-item"><span>Güncel Stop</span><strong class="${p.trail ? "pos" : "neg"}">${fp(p.sl, s)} (${pct(slr)})</strong></div>
+      <div class="pcard-item"><span>Takip Başlar</span><strong class="amb">${fp(p.act ?? p.tp, s)}</strong></div>
+      <div class="pcard-item"><span>İz Süren · Zirve</span><strong>${p.trail ? "🔒" : "⏳"} ${pct(peak)}</strong></div>
+    </div></div>`).join("");
 }
 
-// ---- kâr/zarar özetleri ----
-const money = v => (v >= 0 ? "+$" : "-$") + fmt(Math.abs(v), 2);
-const pfHtml = (w, l) => { const pf = l ? w / Math.abs(l) : (w > 0 ? Infinity : 0);
-  return `<b class="${pf >= 1 ? "green" : "red"}">${pf === Infinity ? "∞" : fmt(pf, 2)}</b>`; };
-const usdOfClose = (e, x) => e.usd !== undefined ? e.usd : x.margin_usd * e.pct / 100;
-const trDay = t => new Date((t + 3 * 3600) * 1000);  // Türkiye saati (UTC+3)
-const dm = d => `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+function renderMeta(x) {
+  const upd = new Date(Date.parse(x.updated)), ago = Math.round((Date.now() - upd) / 60000);
+  $("updated").textContent = upd.toLocaleString("tr-TR") + ` (${ago} dk önce)`;
+  $("live-badge").className = "badge " + (ago <= 15 ? "badge-ok" : "badge-warn");
+  $("live-badge").textContent = ago <= 15 ? "● BOT ÇALIŞIYOR" : "● BOT GECİKMEDE";
+  $("ncoin").textContent = x.coins.length;
+  $("f-btc").textContent = x.btc_filter ? `BTC 1s EMA${x.btc_ema}: ${x.btc_trend === 1 ? "▲ sadece LONG" : x.btc_trend === -1 ? "▼ sadece SHORT" : "?"}` : "";
+  $("f-btc").classList.toggle("hidden", !x.btc_filter);
+  const today = closedAll.filter(e => dayKey(e.t) === dayKey(Date.now() / 1000)).reduce((t, e) => t + e.u, 0);
+  $("meta").innerHTML = `<span>TR: <strong id="clock">${clockTxt()}</strong></span>
+    <span>Kaldıraç: <strong>${x.leverage}x · $${fmt(x.margin_usd, 0)} isolated</strong></span>
+    <span>İlk stop: <strong class="neg">-%${x.sl_roe} ROE</strong></span>
+    <span>İz süren: <strong class="amb">+%${x.trail_start_roe} ROE</strong></span>
+    <span>Maks. işlem: <strong>${x.max_open}</strong></span>
+    <span>Bugün: <strong class="${cls(today)}">${usd$(today)}</strong></span>`;
+  $("foot").textContent = `Simülasyondur; Bitget'te gerçek emirler bu sinyallerden açılır. Her işlem isolated $${fmt(x.margin_usd, 0)} teminat (${x.leverage}x) ile açılır, aynı anda en fazla ${x.max_open} işlem açık olur. Sabit kâr hedefi yoktur: ilk stop -%${x.sl_roe} ROE'de tetiklenir (Bitget'te kaymayla en fazla yaklaşık -%15); kâr +%${x.trail_start_roe} ROE'ye ulaşınca kademeli iz süren stop devreye girer: en yüksek kârın %${x.trail_gap_roe} ROE gerisinden başlar, kâr her %2 arttıkça mesafe ${x.trail_step * 2} puan daralır (en az %${x.trail_min_roe}). Kâr/zarar yüzdeleri kaldıraçlı (ROE); işlem ücreti ve fonlama dahil değildir. Sadece kripto USDT-M işlemleri gösterilir. Yatırım tavsiyesi değildir.`;
+}
+const clockTxt = () => { const d = new Date(Date.now() + 3 * 3600e3); return dmy(d) + " " + hms(d); };
+
+function maxDD(list) {
+  let cum = 0, peak = 0, dd = 0;
+  for (const e of list) { cum += e.u; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum); }
+  return { dd, peak };
+}
+function renderKpis(x) {
+  const cl = closedAll, n = cl.length, wins = cl.filter(e => e.u > 0), losses = cl.filter(e => e.u <= 0);
+  const W = wins.reduce((t, e) => t + e.u, 0), L = losses.reduce((t, e) => t + e.u, 0), N = W + L, pf = pfOf(W, L);
+  const { dd, peak } = maxDD(cl), longs = cl.filter(e => e.dir === 1), shorts = cl.filter(e => e.dir === -1);
+  const wr = a => a.length ? a.filter(e => e.u > 0).length / a.length * 100 : 0;
+  const trail = cl.filter(e => e.reason.startsWith("İz süren")), trailU = trail.reduce((t, e) => t + e.u, 0);
+  const aw = wins.length ? W / wins.length : 0, al = losses.length ? L / losses.length : 0;
+  const first = n ? dm(trDay(cl[0].t)) : "–", wk = cl.filter(e => e.t > Date.now() / 1000 - 7 * 86400).length;
+  const k = (lbl, val, sub, c = "") => `<div class="kpi"><div class="kpi-lbl">${lbl}</div><div class="kpi-val ${c}">${val}</div><div class="kpi-sub">${sub}</div></div>`;
+  $("kpi-slot").innerHTML =
+    k(`Net Kazanç ($${fmt(x.margin_usd, 0)} teminat)`, money(N), `Kâr ${money(W)} | Zarar ${money(L)}`, cls(N)) +
+    k("Toplam İşlem", fmt(n, 0), `${first} tarihinden beri · son 7G: ${wk}`, "neu") +
+    k("Kazanma Oranı", "%" + fmt(n ? wins.length / n * 100 : 0, 1), `✅ ${wins.length} | ❌ ${losses.length}`, wins.length * 2 >= n ? "pos" : "neg") +
+    k("Kâr Faktörü (PF)", pfTxt(pf), `$${fmt(W, 0)} / $${fmt(Math.abs(L), 0)} · 1'in üstü kârlı`, pf >= 1 ? "pos" : "neg") +
+    k("Maks. Düşüş (DD)", "-$" + fmt(dd, 2), `Zirve kazanç: ${money(peak)}`, "neg") +
+    k("Ort. Kâr / Zarar", `<span class="pos">${usd$(aw)}</span>/<span class="neg">${usd$(al)}</span>`, `Beklenti: ${usd$(n ? N / n : 0)}/işlem`) +
+    k("Long / Short", `${longs.length}L / ${shorts.length}S`, `L: %${fmt(wr(longs), 0)} | S: %${fmt(wr(shorts), 0)} kazanma`, "neu") +
+    k("İz Süren Kapanış", `${trail.length} Kilitli`, `Toplam ${money(trailU)} · stopla: ${n - trail.length}`, "amb");
+}
+
+// ---- kazanç grafikleri (SVG) ----
+function dailySeries() {
+  const now = Date.now() / 1000, from = rangeF ? dayKey(now) - (rangeF - 1) * 864e5 : -Infinity;
+  const list = closedAll.filter(e => (!dirF || e.dir === dirF) && dayKey(e.t) >= from);
+  const days = new Map();
+  for (const e of list) { const k = dayKey(e.t), d = days.get(k) || { k, net: 0, n: 0, w: 0 }; d.net += e.u; d.n++; if (e.u > 0) d.w++; days.set(k, d); }
+  const arr = [...days.values()].sort((a, b) => a.k - b.k);
+  let cum = 0; for (const d of arr) d.cum = cum += d.net;
+  return { list, arr };
+}
+const niceTicks = (lo, hi, n = 5) => Array.from({ length: n }, (_, i) => lo + (hi - lo) * i / (n - 1));
+const W0 = 640, H0 = 280, PL = 58, PR = 14, PT = 14, PB = 28;
+function xLabels(arr, xOf) {
+  const step = Math.max(1, Math.ceil(arr.length / 7));
+  return arr.map((d, i) => (i % step === 0 || i === arr.length - 1) && (i === arr.length - 1 || arr.length - 1 - i >= step / 2)
+    ? `<text x="${xOf(i)}" y="${H0 - 8}" fill="#94a3b8" font-size="11" text-anchor="middle" font-family="ui-monospace,monospace">${dm(new Date(d.k))}</text>` : "").join("");
+}
+function yAxis(lo, hi, yOf, dash) {
+  return niceTicks(lo, hi).map(v => `<line x1="${PL}" x2="${W0 - PR}" y1="${yOf(v)}" y2="${yOf(v)}" stroke="#1c2331" ${dash ? 'stroke-dasharray="3 4"' : ""}/>
+    <text x="${PL - 6}" y="${yOf(v) + 4}" fill="#94a3b8" font-size="11" text-anchor="end" font-family="ui-monospace,monospace">${v >= 0 ? "" : "-"}$${fmt(Math.abs(v), 0)}</text>`).join("");
+}
+function hoverable(wrap, tip, arr, xOf, html) {
+  const svg = wrap.querySelector("svg"), cur = svg.querySelector(".cur");
+  const move = ev => {
+    const r = svg.getBoundingClientRect(), p = ev.touches ? ev.touches[0] : ev, vx = (p.clientX - r.left) / r.width * W0;
+    let i = 0, best = Infinity; arr.forEach((_, j) => { const d = Math.abs(xOf(j) - vx); if (d < best) { best = d; i = j; } });
+    cur.setAttribute("x1", xOf(i)); cur.setAttribute("x2", xOf(i)); cur.style.display = "";
+    tip.innerHTML = html(arr[i]); tip.classList.add("show");
+    tip.style.left = (xOf(i) / W0 * r.width > r.width / 2 ? 12 : r.width - tip.offsetWidth + 12 - 12) + "px";
+  };
+  const out = () => { tip.classList.remove("show"); cur.style.display = "none"; };
+  svg.onmousemove = move; svg.ontouchstart = move; svg.ontouchmove = move; svg.onmouseleave = out; svg.ontouchend = () => setTimeout(out, 1500);
+}
+function renderCharts() {
+  const { list, arr } = dailySeries(), eqW = $("eq-chart-wrap"), barW = $("bar-chart-wrap");
+  const net = list.reduce((t, e) => t + e.u, 0), wd = arr.filter(d => d.net > 0).length, ld = arr.length - wd;
+  const best = arr.length ? Math.max(...arr.map(d => d.net)) : 0, worst = arr.length ? Math.min(...arr.map(d => d.net)) : 0;
+  const avg = arr.length ? net / arr.length : 0, lbl = rangeF ? rangeF + "G" : arr.length + "G";
+  const cs = (l, v) => `<div class="cstat"><div class="cstat-l">${l}</div><div class="cstat-v">${v}</div></div>`;
+  $("chart-stats").innerHTML = cs(`Dönem Net Kâr (${lbl})`, `<span class="${cls(net)}">${usd$(net)}</span>`) +
+    cs("Ort. Günlük Kazanç", `<span class="${cls(avg)}">${usd$(avg)}/gün</span>`) +
+    cs("Kârlı / Zararlı Gün", `<span class="pos">${wd}</span> / <span class="neg">${ld}</span> <span class="muted small">(%${fmt(arr.length ? wd / arr.length * 100 : 0, 1)})</span>`) +
+    cs("En İyi / En Kötü Gün", `<span class="pos">${usd$(best)}</span> / <span class="neg">${usd$(worst)}</span>`);
+  if (!arr.length) { eqW.innerHTML = barW.innerHTML = '<div class="empty-msg">Bu aralıkta kapanan işlem yok.</div>'; $("eq-sub").textContent = $("bar-sub").textContent = ""; $("chart-note").textContent = ""; return; }
+  $("eq-sub").textContent = `${dm(new Date(arr[0].k))} → ${dm(new Date(arr[arr.length - 1].k))}`;
+  $("bar-sub").textContent = `Ort: ${usd$(avg)}/gün`;
+  $("chart-note").textContent = `ⓘ ${arr.length} günlük ${list.length} kapanan işlem üzerinden hesaplandı (TR günü, $${fmt(bot.margin_usd, 0)} teminat). Detay için grafikte bir güne dokun veya üzerine gel.`;
+  // kümülatif eğri
+  const pts = [{ k: arr[0].k - 864e5, cum: 0, net: 0, n: 0, start: true }, ...arr];
+  let lo = Math.min(0, ...pts.map(d => d.cum)), hi = Math.max(0, ...pts.map(d => d.cum)); if (hi - lo < 1) hi = lo + 1;
+  const pad = (hi - lo) * .06; lo -= pad; hi += pad;
+  const xOf = i => PL + (W0 - PL - PR) * (pts.length === 1 ? .5 : i / (pts.length - 1)), yOf = v => PT + (H0 - PT - PB) * (1 - (v - lo) / (hi - lo));
+  const col = net >= 0 ? "#00e676" : "#ff5252", line = pts.map((d, i) => `${i ? "L" : "M"}${xOf(i).toFixed(1)},${yOf(d.cum).toFixed(1)}`).join("");
+  eqW.innerHTML = `<svg viewBox="0 0 ${W0} ${H0}"><defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".45"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    ${yAxis(lo, hi, yOf)}<line x1="${PL}" x2="${W0 - PR}" y1="${yOf(0)}" y2="${yOf(0)}" stroke="#334155" stroke-dasharray="4 4"/>
+    <path d="${line}L${xOf(pts.length - 1)},${yOf(lo)}L${xOf(0)},${yOf(lo)}Z" fill="url(#eqg)"/>
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="${xOf(pts.length - 1)}" cy="${yOf(pts[pts.length - 1].cum)}" r="4" fill="${col}"/>
+    ${xLabels(pts, xOf)}<line class="cur" y1="${PT}" y2="${H0 - PB}" stroke="#38bdf8" stroke-dasharray="3 3" style="display:none"/></svg>`;
+  hoverable(eqW, $("eq-tip"), pts, xOf, d => d.start ? "Başlangıç: $0" : `<b>${dmy(new Date(d.k))}</b><br>Kümülatif: <b class="${cls(d.cum)}">${usd$(d.cum)}</b><br>Gün: <span class="${cls(d.net)}">${usd$(d.net)}</span> · ${d.n} işlem`);
+  // günlük çubuklar
+  let blo = Math.min(0, worst), bhi = Math.max(0, best); if (bhi - blo < 1) bhi = blo + 1;
+  const bp = (bhi - blo) * .06; blo -= bp; bhi += bp;
+  const bx = i => PL + (W0 - PL - PR) * (i + .5) / arr.length, by = v => PT + (H0 - PT - PB) * (1 - (v - blo) / (bhi - blo));
+  const bw = Math.max(1.5, Math.min(18, (W0 - PL - PR) / arr.length * .7));
+  barW.innerHTML = `<svg viewBox="0 0 ${W0} ${H0}">${yAxis(blo, bhi, by, true)}
+    <line x1="${PL}" x2="${W0 - PR}" y1="${by(0)}" y2="${by(0)}" stroke="#475569"/>
+    <line x1="${PL}" x2="${W0 - PR}" y1="${by(avg)}" y2="${by(avg)}" stroke="#fbbf24" stroke-dasharray="5 4" stroke-width="1.2"/>
+    ${arr.map((d, i) => `<rect x="${(bx(i) - bw / 2).toFixed(1)}" y="${Math.min(by(0), by(d.net)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(by(d.net) - by(0))).toFixed(1)}" rx="1.5" fill="${d.net >= 0 ? "#00e676" : "#ff5252"}"/>`).join("")}
+    ${xLabels(arr, bx)}<line class="cur" y1="${PT}" y2="${H0 - PB}" stroke="#38bdf8" stroke-dasharray="3 3" style="display:none"/></svg>`;
+  hoverable(barW, $("bar-tip"), arr, bx, d => `<b>${dmy(new Date(d.k))}</b><br>Net: <b class="${cls(d.net)}">${usd$(d.net)}</b><br>${d.n} işlem · ✅ ${d.w} / ❌ ${d.n - d.w}<br>Kümülatif: ${usd$(d.cum)}`);
+}
+
+// ---- canlı göstergeler, sembol performansı, işlemler ----
+function renderScanner(x) {
+  const tfs = x.timeframes, i5 = tfs.indexOf("5dk"), nh = tfs.length - 1;
+  const sc = v => `<td class="${v >= 4 ? "pos" : v <= -4 ? "neg" : v ? "" : "muted"}">${v > 0 ? "+" : ""}${v}/6</td>`;
+  const sigs = x.coins.filter(c => c.sig).length;
+  $("scan-meta").innerHTML = `${x.coins.length} coin · 5dk mum kapanışı · sinyal: <strong>${sigs}</strong>`;
+  $("f-scan").innerHTML = `<tr><th class="sticky-col">Sembol</th><th>Fiyat</th>${tfs.map(n => `<th>${n}</th>`).join("")}<th>Durum (L|S)</th><th>Skor</th><th>Özet</th><th>Sinyal</th><th>Hacim</th></tr>` +
+    x.coins.map(c => {
+      const hs = c.sc.filter((_, j) => j !== i5), l = hs.filter(v => v >= x.min_score_higher).length, s = hs.filter(v => v <= -x.min_score_higher).length;
+      const tot = c.sc.reduce((a, b) => a + b, 0), dots = c.sc.map(v => `<span class="${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}">●</span>`).join("");
+      return `<tr${x.positions[c.s] ? ' class="hl"' : ""}><td class="sticky-col">${symBtn(c.s)}</td><td>${fmt(c.p, c.dp)}</td>${c.sc.map(sc).join("")}
+        <td><span class="pos">${l}/${nh}</span>|<span class="neg">${s}/${nh}</span></td><td class="${cls(tot)}">${tot > 0 ? "+" : ""}${tot}</td><td>${dots}</td>
+        <td>${c.sig === 1 ? '<span class="pill pill-long">LONG</span>' : c.sig === -1 ? '<span class="pill pill-short">SHORT</span>' : x.positions[c.s] ? '<span class="pill pill-live">AÇIK</span>' : '<span class="muted">–</span>'}</td>
+        <td class="muted">${fmt(c.vol, 1)}M$</td></tr>`;
+    }).join("");
+}
+function renderSymbols() {
+  const m = new Map();
+  for (const e of closedAll) { const r = m.get(e.sym) || { s: e.sym, n: 0, w: 0, net: 0 }; r.n++; if (e.u > 0) r.w++; r.net += e.u; m.set(e.sym, r); }
+  const rows = [...m.values()].sort((a, b) => b.net - a.net), mx = Math.max(1, ...rows.map(r => Math.abs(r.net)));
+  $("sym-meta").textContent = `${rows.length} sembol (kâra göre sıralı)`;
+  $("f-sym").innerHTML = `<tr><th class="sticky-col">Sembol</th><th>İşlem</th><th>Kârlı</th><th>Zararlı</th><th>WR</th><th>Net PnL ($)</th></tr>` +
+    rows.map(r => `<tr><td class="sticky-col">${symBtn(r.s)}</td><td>${r.n}</td><td class="pos">${r.w}</td><td class="neg">${r.n - r.w}</td><td>%${fmt(r.w / r.n * 100, 1)}</td>
+      <td><div class="bar-cell"><div class="mini-bar-bg"><div class="mini-bar-fill" style="width:${Math.abs(r.net) / mx * 100}%;background:${r.net >= 0 ? "var(--green)" : "var(--red)"}"></div></div><b class="${cls(r.net)}">${usd$(r.net)}</b></div></td></tr>`).join("");
+}
+function renderHistory() {
+  const n = closedAll.length, rows = closedAll.slice(-histLim).reverse();
+  let cum = closedAll.reduce((t, e) => t + e.u, 0);
+  $("hist-title").textContent = `📜 Geçmiş İşlemler · Son ${Math.min(histLim, n)} / ${n} Kapanan`;
+  $("f-hist").innerHTML = `<tr><th class="sticky-col">Sembol</th><th>Yön</th><th>Net PnL ($ / ROE%)</th><th>Sebep</th><th>Kümülatif</th><th>Kapanış (TR)</th><th>Giriş</th><th>Çıkış</th><th>Fiyat Değişimi</th></tr>` + (n ? rows.map(e => {
+    const d = trDay(e.t), c = cum; cum -= e.u;
+    return `<tr><td class="sticky-col">${symBtn(e.sym)}</td><td>${sideF(e.dir)}</td><td class="${cls(e.u)}"><b>${usd$(e.u)}</b> (${pct(e.pct)})</td>
+      <td class="txt" title="${e.reason}">${reasonShort(e.reason)}</td><td class="${cls(c)}"><b>${usd$(c)}</b></td>
+      <td>${dmy(d).slice(0, 6) + String(d.getUTCFullYear()).slice(2)}<span class="sub2">${hms(d)}</span></td><td>${fmt(e.entry, e.dp)}</td><td>${fmt(e.exit, e.dp)}</td>
+      <td class="${cls(e.exit - e.entry)}">${pct((e.exit - e.entry) / e.entry * 100)}</td></tr>`;
+  }).join("") : '<tr><td colspan="9" class="txt empty-msg">Henüz işlem yok.</td></tr>');
+}
+function renderLogs(x) {
+  const esc = s => String(s).replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]);
+  $("logs-slot").innerHTML = x.history.slice().reverse().map(e => {
+    const d = trDay(e.t), ts = `[${dmy(d)} ${hms(d)}]`;
+    return e.kind === "SINYAL"
+      ? `${ts} <span class="neu">[SİNYAL]</span> ${coinName(e.sym)}USDT ${e.dir === 1 ? '<span class="pos">LONG</span>' : '<span class="neg">SHORT</span>'} AÇ @ ${fmt(e.price, e.dp)}`
+      : `${ts} <span class="amb">[KAPAT]</span> ${coinName(e.sym)}USDT ${e.dir === 1 ? "LONG" : "SHORT"} ${fmt(e.entry, e.dp)} → ${fmt(e.exit, e.dp)} <span class="${cls(e.pct)}">${pct(e.pct)} ${e.usd !== undefined ? usd$(e.usd) : ""}</span> · ${esc(e.reason)}`;
+  }).join("\n") || "Henüz olay yok.";
+}
 function renderPL(x) {
-  const cl = (x.closed || x.history.filter(e => e.kind === "KAPAT")).map(e => ({ ...e, u: usdOfClose(e, x) }));
-  const wins = cl.filter(e => e.u > 0), losses = cl.filter(e => e.u <= 0);
+  const cl = closedAll, wins = cl.filter(e => e.u > 0), losses = cl.filter(e => e.u <= 0);
   const sum = a => a.reduce((t, e) => t + e.u, 0), W = sum(wins), L = sum(losses), N = W + L;
-  const since = cl.length ? `${dm(trDay(Math.min(...cl.map(e => e.t))))} tarihinden bu yana ${cl.length} kapanan işlem` : "";
+  const since = cl.length ? `${dm(trDay(cl[0].t))} tarihinden bu yana ${cl.length} kapanan işlem` : "";
   $("f-pl-note").textContent = since && "tüm işlemler · " + since;
   $("f-wk-note").textContent = since ? since + " · hafta pazartesi–pazar (TR saati)" : "";
   $("f-pl").innerHTML = cl.length
-    ? `<span class="green">${money(W)}</span> <span class="muted">(${wins.length} kârlı)</span> − <span class="red">$${fmt(Math.abs(L), 2)}</span> <span class="muted">(${losses.length} zararlı)</span> = <span class="${N >= 0 ? "green" : "red"}">${money(N)}</span><div class="small" style="margin-top:6px">Profit factor (kâr ÷ zarar): ${pfHtml(W, L)} <span class="muted">· 1'in üstü kârlı, altı zararlı</span></div>`
+    ? `<span class="pos">${money(W)}</span> <span class="muted small">(${wins.length} kârlı)</span> − <span class="neg">$${fmt(Math.abs(L), 2)}</span> <span class="muted small">(${losses.length} zararlı)</span> = <span class="${cls(N)}">${money(N)}</span><div class="small" style="margin-top:6px;font-family:Inter,system-ui,sans-serif;font-weight:500">Profit factor (kâr ÷ zarar): ${pfHtml(W, L)} <span class="muted">· 1'in üstü kârlı, altı zararlı</span></div>`
     : '<span class="muted small">Henüz kapanan işlem yok.</span>';
-  $("f-win-tot").innerHTML = `<b class="green">${wins.length} işlem · toplam ${money(W)}</b>`;
-  $("f-loss-tot").innerHTML = `<b class="red">${losses.length} işlem · toplam ${money(L)}</b>`;
-  const rows = a => "<tr><th>Kapanış</th><th>Coin</th><th>Yön</th><th>Giriş → Çıkış</th><th>Kâr/Zarar</th></tr>" + (a.length
-    ? a.slice().sort((p, q) => q.t - p.t).map(e => `<tr data-s="${e.sym}" style="cursor:pointer"><td>${dt(e.t)}</td><td><b>${coinName(e.sym)}</b></td><td>${sideF(e.dir)}</td>
-        <td>${fmt(e.entry, e.dp)} → ${fmt(e.exit, e.dp)}<br><span class="muted small">${e.reason}</span></td>
-        <td class="${e.u > 0 ? "green" : "red"}"><b>${pct(e.pct)}</b><br>${money(e.u)}</td></tr>`).join("")
-    : '<tr><td colspan="5" class="muted">İşlem yok.</td></tr>');
+  $("f-win-tot").innerHTML = `<strong class="pos">${wins.length} işlem · toplam ${money(W)}</strong>`;
+  $("f-loss-tot").innerHTML = `<strong class="neg">${losses.length} işlem · toplam ${money(L)}</strong>`;
+  const rows = a => `<tr><th>Kapanış</th><th class="sticky-col">Sembol</th><th>Yön</th><th>Giriş → Çıkış</th><th>Kâr/Zarar</th></tr>` + (a.length
+    ? a.slice().reverse().map(e => `<tr><td>${dt(e.t)}</td><td class="sticky-col">${symBtn(e.sym)}</td><td>${sideF(e.dir)}</td>
+        <td>${fmt(e.entry, e.dp)} → ${fmt(e.exit, e.dp)}<span class="sub2">${reasonShort(e.reason)}</span></td>
+        <td class="${cls(e.u)}"><b>${pct(e.pct)}</b><span class="sub2 ${cls(e.u)}">${money(e.u)}</span></td></tr>`).join("")
+    : '<tr><td colspan="5" class="txt empty-msg">İşlem yok.</td></tr>');
   $("f-wins").innerHTML = rows(wins); $("f-losses").innerHTML = rows(losses);
   const weeks = {};
   for (const e of cl) {
@@ -328,13 +741,22 @@ function renderPL(x) {
     const k = mon.getTime(), w = weeks[k] || (weeks[k] = { n: 0, nw: 0, w: 0, l: 0 });
     w.n++; if (e.u > 0) { w.nw++; w.w += e.u; } else w.l += e.u;
   }
-  const keys = Object.keys(weeks).map(Number).sort((a, b) => b - a);
+  const keys = Object.keys(weeks).map(Number).sort((a, b) => b - a), mx = Math.max(1, ...keys.map(k => Math.abs(weeks[k].w + weeks[k].l)));
   $("f-weeks").innerHTML = "<tr><th>Hafta</th><th>İşlem</th><th>Kâr</th><th>Zarar</th><th>Net</th><th>Profit factor</th></tr>" + (keys.length ? keys.map((k, i) => {
     const w = weeks[k], end = new Date(k + 6 * 864e5), net = w.w + w.l;
-    return `<tr${i === 0 ? ' style="background:rgba(245,197,66,.08)"' : ""}><td>${dm(new Date(k))}–${dm(end)}${i === 0 ? ' <span class="muted small">(bu hafta)</span>' : ""}</td>
-      <td>${w.n} <span class="muted small">(${w.nw} kârlı / ${w.n - w.nw} zararlı)</span></td><td class="green">${money(w.w)}</td><td class="red">${money(w.l)}</td>
-      <td class="${net >= 0 ? "green" : "red"}"><b>${money(net)}</b></td><td>${pfHtml(w.w, w.l)}</td></tr>`;
-  }).join("") : '<tr><td colspan="6" class="muted">Henüz kapanan işlem yok.</td></tr>');
+    return `<tr${i === 0 ? ' class="hl"' : ""}><td>${dm(new Date(k))}–${dm(end)}${i === 0 ? ' <span class="pill pill-live">BU HAFTA</span>' : ""}</td>
+      <td>${w.n} <span class="muted">(${w.nw}✅ / ${w.n - w.nw}❌)</span></td><td class="pos">${money(w.w)}</td><td class="neg">${money(w.l)}</td>
+      <td><div class="bar-cell"><div class="mini-bar-bg"><div class="mini-bar-fill" style="width:${Math.abs(net) / mx * 100}%;background:${net >= 0 ? "var(--green)" : "var(--red)"}"></div></div><b class="${cls(net)}">${money(net)}</b></div></td><td>${pfHtml(w.w, w.l)}</td></tr>`;
+  }).join("") : '<tr><td colspan="6" class="txt empty-msg">Henüz kapanan işlem yok.</td></tr>');
+}
+function renderBot(x, fresh = true) {
+  bot = x;
+  closedAll = (x.closed || x.history.filter(e => e.kind === "KAPAT")).map(e => ({ ...e, u: usdOfClose(e, x) })).sort((a, b) => a.t - b.t);
+  $("sym").textContent = coinName(sym);
+  renderMeta(x); renderKpis(x); renderCharts();
+  renderCoins(x); renderScores(x); renderPositions(); drawBot();
+  renderScanner(x); renderSymbols(); renderHistory(); renderPL(x); renderLogs(x);
+  if (fresh) checkGong(x);
 }
 
 // ---- gong ----
@@ -374,11 +796,21 @@ $("sound").onclick = () => {
 };
 
 // ---- başlat ----
-$("tabs").innerHTML = Object.keys(TFS).map(n => `<a data-tf="${n}">${n}</a>`).join("");
-const markTab = () => document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("active", a.dataset.tf === tf));
-document.querySelectorAll("#tabs a").forEach(a => a.onclick = () => { tf = a.dataset.tf; localStorage.setItem("futTf", tf); markTab(); live(); });
+$("tabs").innerHTML = Object.keys(TFS).map(n => `<button class="btn" data-tf="${n}">${n}</button>`).join("");
+const markTab = () => document.querySelectorAll("#tabs .btn").forEach(a => a.classList.toggle("active", a.dataset.tf === tf));
+document.querySelectorAll("#tabs .btn").forEach(a => a.onclick = () => { tf = a.dataset.tf; localStorage.setItem("futTf", tf); markTab(); live(); });
 $("coin").onchange = e => selectCoin(e.target.value);
-$("sym").textContent = sym;
+document.addEventListener("click", e => { const el = e.target.closest("[data-s]"); if (el) selectCoin(el.dataset.s, true); });
+const group = (id, key, fn) => document.querySelectorAll(`#${id} .btn`).forEach(b => b.onclick = () => {
+  document.querySelectorAll(`#${id} .btn`).forEach(o => o.classList.toggle("active", o === b)); fn(+b.dataset[key]);
+});
+group("dir-filter", "dir", v => { dirF = v; if (bot) renderCharts(); });
+group("range-filter", "range", v => { rangeF = v; if (bot) renderCharts(); });
+group("hist-limit", "lim", v => { histLim = v; if (bot) renderHistory(); });
+$("toggle-scanner").onclick = () => { const h = $("scanner-slot").classList.toggle("hidden"); localStorage.setItem("futScanHide", h ? 1 : ""); };
+if (localStorage.getItem("futScanHide")) $("scanner-slot").classList.add("hidden");
+setInterval(() => { const c = $("clock"); if (c) c.textContent = clockTxt(); }, 1000);
+$("sym").textContent = coinName(sym);
 markTab();
 setupCharts();
 async function live() {
