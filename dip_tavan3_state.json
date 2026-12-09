@@ -216,7 +216,20 @@
    "open_t": 1796658300,
    "pct": 0.186,
    "reason": "+7 pip kilit (zirve +7.5 pip)"
+  },
+  {
+   "t": 1796775300,
+   "kind": "SINYAL",
+   "dir": 1,
+   "price": 3760.35
   }
  ],
- "position": null
+ "position": {
+  "t": 1796775300,
+  "dir": 1,
+  "entry": 3760.35,
+  "sl": 3755.35,
+  "peak": 3.1,
+  "lock": false
+ }
 }
