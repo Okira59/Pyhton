@@ -1,13 +1,8 @@
 {
  "start_t": 1794339900,
- "last_t": 1796779800,
- "balance": 127.7,
- "open": {
-  "t": 1796779800,
-  "dir": -1,
-  "entry": 3754.79,
-  "lot": 0.01
- },
+ "last_t": 1796782500,
+ "balance": 131.0,
+ "open": null,
  "trades": [
   {
    "t": 1794356100,
@@ -452,6 +447,18 @@
    "reason": "iz süren stop (zirve +14.0 pip)",
    "pnl": 0.7,
    "balance": 127.7
+  },
+  {
+   "t": 1796779800,
+   "dir": -1,
+   "entry": 3754.79,
+   "lot": 0.01,
+   "close_t": 1796782500,
+   "exit": 3751.18,
+   "pips": 3.6,
+   "reason": "iz süren stop (zirve +15.7 pip)",
+   "pnl": 3.3,
+   "balance": 131.0
   }
  ]
 }
