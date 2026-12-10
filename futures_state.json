@@ -499,7 +499,7 @@
   "ZKPUSDT": "2026-12-08T11:05:00+00:00",
   "PIPPINUSDT": "2026-12-07T16:10:00+00:00",
   "ZKCUSDT": "2026-11-21T06:40:00+00:00",
-  "SQDUSDT": "2026-12-02T14:20:00+00:00",
+  "SQDUSDT": "2026-12-10T07:30:00+00:00",
   "STABLEUSDT": "2026-12-09T21:40:00+00:00",
   "MOCAUSDT": "2026-11-19T21:05:00+00:00",
   "FLOKIUSDT": "2026-12-10T07:30:00+00:00",
@@ -605,30 +605,6 @@
   "IOTXUSDT": "2026-12-10T07:30:00+00:00"
  },
  "history": [
-  {
-   "t": 1796423400,
-   "kind": "KAPAT",
-   "sym": "MEMEUSDT",
-   "dp": 7,
-   "dir": -1,
-   "entry": 0.0003676,
-   "exit": 0.0003579,
-   "pct": 26.39,
-   "reason": "\u0130z s\u00fcren stop (zirve k\u00e2r +%39.2)",
-   "usd": 10.55
-  },
-  {
-   "t": 1796424300,
-   "kind": "KAPAT",
-   "sym": "SANDUSDT",
-   "dp": 5,
-   "dir": -1,
-   "entry": 0.03012,
-   "exit": 0.02933,
-   "pct": 26.23,
-   "reason": "\u0130z s\u00fcren stop (zirve k\u00e2r +%35.2)",
-   "usd": 10.49
-  },
   {
    "t": 1796424300,
    "kind": "KAPAT",
@@ -3628,6 +3604,27 @@
    "exit": 0.41928069999999995,
    "pct": -13.0,
    "reason": "-%13 zarar durdur \u00b7 anl\u0131k fiyat 0.4192",
+   "usd": -5.2,
+   "fee": 0.48
+  },
+  {
+   "t": 1796637600,
+   "kind": "SINYAL",
+   "sym": "SQDUSDT",
+   "dp": 5,
+   "dir": 1,
+   "price": 0.01247
+  },
+  {
+   "t": 1796647800,
+   "kind": "KAPAT",
+   "sym": "SQDUSDT",
+   "dp": 5,
+   "dir": 1,
+   "entry": 0.01247,
+   "exit": 0.01230789,
+   "pct": -13.0,
+   "reason": "-%13 zarar durdur",
    "usd": -5.2,
    "fee": 0.48
   }
@@ -17351,6 +17348,19 @@
    "exit": 0.41928069999999995,
    "pct": -13.0,
    "reason": "-%13 zarar durdur \u00b7 anl\u0131k fiyat 0.4192",
+   "usd": -5.2,
+   "fee": 0.48
+  },
+  {
+   "t": 1796647800,
+   "kind": "KAPAT",
+   "sym": "SQDUSDT",
+   "dp": 5,
+   "dir": 1,
+   "entry": 0.01247,
+   "exit": 0.01230789,
+   "pct": -13.0,
+   "reason": "-%13 zarar durdur",
    "usd": -5.2,
    "fee": 0.48
   }
