@@ -775,37 +775,25 @@ function renderBot(x, fresh = true) {
   if (fresh) checkGong(x);
 }
 
-// ---- kuş sesi (her zaman açık; tarayıcı ilk dokunuştan sonra ses çalmaya izin verir) ----
-const audio = new (window.AudioContext || window.webkitAudioContext)();
+// ---- kuş sesi (her zaman açık). Ses dosyası kullanılır: telefonda sessiz modda da çalar.
+// Tarayıcılar ilk dokunuştan önce ses çalmaya izin vermez; ilk dokunuşta ses kilidi açılır.
+const bird = new Audio("sounds/kus.wav?v=1");
+bird.preload = "auto";
+let soundOk = false;
 function soundLabel() {
-  const on = audio.state === "running";
-  $("sound").textContent = on ? "🐦 Kuş sesi açık" : "🐦 Kuş sesi: sayfaya bir kez dokunun";
-  $("sound").classList.toggle("on", on);
+  $("sound").textContent = soundOk ? "🐦 Kuş sesi açık" : "🐦 Kuş sesi: sayfaya bir kez dokunun";
+  $("sound").classList.toggle("on", soundOk);
 }
-function unlockSound() { if (audio.state !== "running") audio.resume().then(soundLabel); }
-["pointerdown", "touchstart", "keydown"].forEach(ev => document.addEventListener(ev, unlockSound, { passive: true }));
-audio.onstatechange = soundLabel;
-function chirp(t, f0, f1, dur, vol) {
-  const o = audio.createOscillator(), g = audio.createGain(), lfo = audio.createOscillator(), lg = audio.createGain();
-  o.type = "sine";
-  o.frequency.setValueAtTime(f0, t);
-  o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.6);
-  o.frequency.exponentialRampToValueAtTime(f0 * 0.9, t + dur);
-  lfo.frequency.value = 38; lg.gain.value = 180;  // titreşim (cıvıltı)
-  lfo.connect(lg); lg.connect(o.frequency);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(audio.destination);
-  o.start(t); lfo.start(t); o.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
+function unlockSound() {
+  if (soundOk) return;
+  bird.muted = true;
+  bird.play().then(() => { bird.pause(); bird.currentTime = 0; bird.muted = false; soundOk = true; soundLabel(); })
+    .catch(() => { bird.muted = false; });
 }
-function gong() {  // kuş cıvıltısı: üç kısa ötüş grubu
-  if (audio.state !== "running") return;
-  let t = audio.currentTime + 0.05;
-  for (let k = 0; k < 3; k++) {
-    for (let n = 0; n < 4; n++) { chirp(t, 2600 + n * 150, 4300 + n * 200, 0.09, 0.35); t += 0.11; }
-    chirp(t, 3200, 5200, 0.22, 0.3); t += 0.45;
-  }
+["pointerdown", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, unlockSound, { passive: true }));
+function gong() {
+  bird.pause(); bird.currentTime = 0; bird.muted = false;
+  bird.play().then(() => { if (!soundOk) { soundOk = true; soundLabel(); } }).catch(() => {});
 }
 function checkGong(x) {
   const opens = x.history.filter(e => e.kind === "SINYAL");
@@ -821,7 +809,7 @@ function checkGong(x) {
   }
   localStorage.setItem("futSeen", Math.max(seen, opens[opens.length - 1].t));
 }
-$("sound").onclick = () => { unlockSound(); setTimeout(gong, 50); };
+$("sound").onclick = () => setTimeout(gong, 300);
 soundLabel();
 
 // ---- başlat ----
