@@ -23,17 +23,18 @@
 
 Kurum sembolleri ek alıyorsa (`EURUSD.m`) `InpSuffix` = `.m` yazın.
 
-## Kâr kilidi (50 USD) ve günlük hedef (100 USD)
+## Kâr kilidi (10 USD) ve günlük hedef (20 USD)
 Günlük kâr = bugün kapanan işlemler + açık işlemin anlık kârı (sadece bu EA).
-- **50 USD'ye ulaşınca (`InpProtectAt`, varsayılan 50):** 50 USD kilitlenir (`InpLockProfit`), bot **işlem açmaya devam eder**. `InpProtectAt` 50'den büyük (ör. 70) yapılırsa koruma o seviyede başlar ve işleme hareket alanı kalır; 12 aylık XAUUSD testinde 50 daha iyi sonuç verdi (H1 +1.666 USD, 70'te +626 USD).
-  - Açık işlemin zarar durdur seviyesi, kapanırsa günlük kâr 50 USD'de kalacak yere çekilir.
-  - Yeni işlemlerin zarar durdur seviyesi, zararda kapansa bile günlük kâr 50'nin altına inmeyecek yere konur. Bu seviye çok yakın olacaksa (ATR'nin yarısından az) o işlem açılmaz.
-  - Kâr 50'ye geri inerse tüm işlemler kapanır ve o gün yeni işlem açılmaz. **Ertesi gün bot kendiliğinden devam eder.**
+- **10 USD'ye ulaşınca (`InpProtectAt`):** 10 USD kilitlenir (`InpLockProfit`), bot **işlem açmaya devam eder**. Varsayılanlar 200 USD kasa ve 0,01 lot içindir; kasa/lot büyürse üçünü aynı oranda artırın (ör. 0,05 lotta 50/50/100). 12 aylık XAUUSD testinde korumanın hedefin yarısında başlaması (ör. 50/100), 70'te başlamasından daha iyi sonuç verdi.
+  - Açık işlemin zarar durdur seviyesi, kapanırsa günlük kâr 10 USD'de kalacak yere çekilir.
+  - Yeni işlemlerin zarar durdur seviyesi, zararda kapansa bile günlük kâr 10'un altına inmeyecek yere konur. Bu seviye çok yakın olacaksa (ATR'nin yarısından az) o işlem açılmaz.
+  - Kâr 10'a geri inerse tüm işlemler kapanır ve o gün yeni işlem açılmaz. **Ertesi gün bot kendiliğinden devam eder.**
 - **Koruma seviyesine ulaşmadan önce** koruma yoktur: o güne kadar normal işlem günü gibi davranır.
-- **100 USD'ye ulaşınca (`InpDailyTarget`):** tüm işlemler kapanır, sistem **tamamen durur**.
+- **20 USD'ye ulaşınca (`InpDailyTarget`):** tüm işlemler kapanır, sistem **tamamen durur**.
 - Koruma aktif günün sonunda işlem açık değilse kâr cepte kalır, ertesi gün sayaç sıfırdan başlar.
-- Fiyat aniden boşluk yaparsa (haber, hafta sonu açılışı) zarar durdur seviyesinden daha kötü fiyattan kapanabilir; bu durumda kâr 50'nin biraz altında kalabilir.
+- Fiyat aniden boşluk yaparsa (haber, hafta sonu açılışı) zarar durdur seviyesinden daha kötü fiyattan kapanabilir; bu durumda kâr 10'un biraz altında kalabilir.
 - Hesap para birimi USD olmalı.
+- **200 USD kasa testi** (XAUUSD, gerçek tickler, 0,01 lot, 12 ay): H1'de +293,84 USD, en büyük düşüş 112 USD (kasanın %37'si). M15'te kasa 28 USD'ye indi (%91 düşüş): **sadece H1 kullanın.**
 
 ## Hafta kapanışı
 - Cuma günü son işlem seansı bitmeden **30 dk önce** (`InpWeekendCloseMin`) açık işlemlerin hepsi kapanır; hafta sonuna hiç açık işlem kalmaz.
@@ -42,13 +43,13 @@ Günlük kâr = bugün kapanan işlemler + açık işlemin anlık kârı (sadece
 - Resmî tatil/erken kapanış günleri (ör. Noel) hesaba katılmaz.
 
 ## Manuel açılış
-- 100 USD hedefinde durduktan sonra **kendiliğinden başlamaz**: ertesi gün, MT5 yeniden açılsa bile kapalı kalır.
+- 20 USD hedefinde durduktan sonra **kendiliğinden başlamaz**: ertesi gün, MT5 yeniden açılsa bile kapalı kalır.
 - Tekrar açmak için grafiğin sağ üstündeki yeşil **BAŞLAT** düğmesine basıp **Evet** deyin. Kâr sayacı o andan itibaren sıfırdan başlar.
 - Çalışırken kırmızı **DURDUR** düğmesiyle elle de durdurabilirsiniz (açık işlemler kapanmaz).
-- **Strateji Test Aracı'nda** ve **MQL5 VPS'te** kimse BAŞLAT'a basamadığı için, 100 hedefinden sonraki gün BAŞLAT'a basılmış sayılır. Kendi bilgisayarınızda veya Windows VPS'te bu olmaz.
+- **Strateji Test Aracı'nda** ve **MQL5 VPS'te** kimse BAŞLAT'a basamadığı için, 20 hedefinden sonraki gün BAŞLAT'a basılmış sayılır. Kendi bilgisayarınızda veya Windows VPS'te bu olmaz.
 
 ## Paneller
-- **MT5 grafik paneli** (sol üst): durum, günlük kâr, 50 kilidi aktif mi, 100 hedefe kalan, ilerleme çubuğu, açık işlem (kâr, SL, TP) ve son mesaj.
+- **MT5 grafik paneli** (sol üst): durum, günlük kâr, 10 kilidi aktif mi, 20 hedefe kalan, ilerleme çubuğu, açık işlem (kâr, SL, TP) ve son mesaj.
 - **Web paneli:** `docs/forex.html` (https://okira59.github.io/Pyhton/forex.html). Canlı altın grafiği (EMA50/200, RSI), şu anki sinyal durumu ve geriye dönük test sonuçları. MT5 hesabınıza bağlı değildir.
 
 ## Kurulum
@@ -68,7 +69,7 @@ Bot sizin MT5'inizin içinde çalışır; PC kapanınca durur. 7/24 için iki yo
 3. Açılan sihirbazda **Taşıma: Uzmanlar ve göstergeler** seçip **Taşı**ya basın. Grafik, bot ve girdiler VPS'e kopyalanır.
 4. **Araç Kutusu → VPS → Günlük** sekmesinde "1 chart, 1 EA" ve "OkiraForex başladı" görmelisiniz. Artık PC'yi kapatabilirsiniz.
 5. Girdi değiştirirseniz veya botu kaldırırsanız yeniden **Taşı** yapın. Kendi PC'nizde aynı grafikte botu kapatın, yoksa iki kopya birden işlem açar.
-- VPS'te grafik ve düğmeler görünmez: 100 hedefinden sonra ertesi gün bot kendisi başlar. Bildirimler için MT5 mobil uygulamasındaki MetaQuotes ID'yi **Araçlar → Seçenekler → Bildirimler**'e girin.
+- VPS'te grafik ve düğmeler görünmez: 20 hedefinden sonra ertesi gün bot kendisi başlar. Bildirimler için MT5 mobil uygulamasındaki MetaQuotes ID'yi **Araçlar → Seçenekler → Bildirimler**'e girin.
 
 **B) Windows VPS kiralamak (aylık ~10–25 USD)**
 1. Bir Windows VPS kiralayın (ör. Contabo, Vultr, ForexVPS), Uzak Masaüstü ile bağlanın.

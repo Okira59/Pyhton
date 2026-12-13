@@ -22,9 +22,9 @@ input int             InpAtrPeriod   = 14;        // ATR periyodu
 input double          InpSlAtr       = 1.0;       // Zarar durdur = ATR x bu
 input double          InpTpAtr       = 2.0;       // Kâr al = ATR x bu
 input int             InpMaxOpen     = 1;         // Aynı anda en fazla kaç işlem (tüm semboller toplamı). 1 = açık işlem kapanmadan yenisi açılmaz
-input double          InpLockProfit  = 50;        // Korunan kâr (USD): koruma başlayınca günlük kâr bunun altına düşmez
-input double          InpProtectAt   = 50;        // Koruma başlangıcı (USD): günlük kâr buna ulaşınca InpLockProfit kilitlenir, işlemler devam eder
-input double          InpDailyTarget = 100;       // Günlük hedef (USD): ulaşınca tüm işlemler kapanır, sistem tamamen durur (BAŞLAT bekler)
+input double          InpLockProfit  = 10;        // Korunan kâr (USD): koruma başlayınca günlük kâr bunun altına düşmez
+input double          InpProtectAt   = 10;        // Koruma başlangıcı (USD): günlük kâr buna ulaşınca InpLockProfit kilitlenir, işlemler devam eder
+input double          InpDailyTarget = 20;        // Günlük hedef (USD): ulaşınca tüm işlemler kapanır, sistem tamamen durur (BAŞLAT bekler)
 input bool            InpWeekendClose      = true; // Hafta kapanışı: Cuma son seans bitmeden tüm işlemleri kapat, hafta sonuna işlem taşıma
 input int             InpWeekendCloseMin   = 30;   // Cuma kapanışından kaç dakika önce açık işlemler kapatılsın
 input int             InpWeekendNoEntryMin = 180;  // Cuma kapanışından kaç dakika önce yeni işlem açılmasın
@@ -46,7 +46,7 @@ bool NewTickSinceFail(string s) { return SymbolInfoInteger(s, SYMBOL_TIME_MSC) !
 void MarkFail(string s)         { gFailMsc = SymbolInfoInteger(s, SYMBOL_TIME_MSC); }
 const string BTN = "OkiraForexBtn";
 const string PNL = "OkiraForexP_";
-const double FLOOR_BUFFER = 1.0;   // kilit seviyesinin bu kadar USD üstünde koru (kayma/komisyon payı)
+#define FLOOR_BUFFER (InpLockProfit * 0.02)   // kilit seviyesinin bu kadar USD üstünde koru (kayma/komisyon payı)
 const double MIN_SL_ATR   = 0.5;   // kilit aktifken SL bundan (ATR x) daha yakın olacaksa işlem açılmaz
 
 //--- kilit durumu: 0 = çalışıyor, 1 = günlük hedef ile durdu, 2 = elle durduruldu, 3 = korunan kâra geriledi (yeni günde kendisi devam eder)
