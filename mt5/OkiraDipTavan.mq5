@@ -7,14 +7,15 @@
 //| AL : 15dk'da StochRSI (%K tam 0,00) dahil en az 3/6 dip ve       |
 //|      30dk/45dk/1s'den en az ikisinde en az 1 dip koşulu.         |
 //| SAT: tersi (%K tam 100,00).                                      |
+//| Filtre: yeni işlem yalnızca 15dk ADX(14) < AdxMax iken (yatay).  |
 //| Çıkış: zarar durdur; +TrailStart pip kârda kademeli iz süren stop|
 //|        (kâr arttıkça mesafe daralır); -LossStart pip zararda     |
 //|        kademeli zarar koruma (dipten toparlanınca kapat, zarar   |
 //|        derinleştikçe mesafe daralır); ters sinyalde çevir.       |
 //+------------------------------------------------------------------+
 #property copyright "Okira59"
-#property version   "1.11"
-#property description "XAUUSD Dip-Tavan: 15dk/30dk/45dk/1s, StochRSI 0/100 şartı, kademeli iz süren stop ve zarar koruma"
+#property version   "1.12"
+#property description "XAUUSD Dip-Tavan: 15dk/30dk/45dk/1s, StochRSI 0/100 şartı, 15dk ADX<20 filtresi, kademeli iz süren stop ve zarar koruma"
 
 input double InpLots          = 0.01;   // Lot (çoğu aracı kurumda 0.01 lot = 1 pip başına $1)
 input double InpSlPips        = 15;     // Zarar durdur (pip)
@@ -31,6 +32,7 @@ input double InpPipSize       = 1.0;    // 1 pip = fiyat birimi (altın: 1.0 = $
 input int    InpLookback      = 5;      // Dip/tavan koşulları son kaç mumda aranır
 input int    InpMinScore15    = 3;      // 15dk'da en az kaç koşul (StochRSI dahil)
 input int    InpMinScoreHigh  = 1;      // 30dk/45dk/1s'den en az ikisinde en az kaç koşul
+input double InpAdxMax        = 20;     // Yeni işlem yalnızca 15dk ADX(14) bunun altındayken (0 = kapalı)
 input int    InpBars          = 3000;   // Hesaplamada kullanılan 15dk mum sayısı
 input bool   InpAllowBuy      = true;   // AL işlemleri açılsın
 input bool   InpAllowSell     = true;   // SAT işlemleri açılsın
@@ -146,6 +148,33 @@ void Sma(const double &x[], int n, int p, double &out[])
      }
   }
 
+//--- ADX (Wilder, ewm alpha=1/p, adjust=False) - trend gücü
+double AdxLast(const double &h[], const double &l[], const double &c[], int n, int p)
+  {
+   double a = 1.0 / p, sp = 0, sm = 0, st = 0, adx = 0;
+   bool started = false;
+   for(int i = 0; i < n; i++)
+     {
+      double pdm = 0, mdm = 0, tr = h[i] - l[i];
+      if(i > 0)
+        {
+         double up = h[i] - h[i - 1], dn = l[i - 1] - l[i];
+         if(up > dn && up > 0) pdm = up;
+         if(dn > up && dn > 0) mdm = dn;
+         tr = MathMax(tr, MathMax(MathAbs(h[i] - c[i - 1]), MathAbs(l[i] - c[i - 1])));
+        }
+      if(i == 0) { sp = pdm; sm = mdm; st = tr; }
+      else { sp += a * (pdm - sp); sm += a * (mdm - sm); st += a * (tr - st); }
+      if(st <= 0) continue;
+      double pdi = 100 * sp / st, mdi = 100 * sm / st;
+      if(pdi + mdi <= 0) continue;
+      double dx = 100 * MathAbs(pdi - mdi) / (pdi + mdi);
+      if(!started) { adx = dx; started = true; }
+      else adx += a * (dx - adx);
+     }
+   return adx;
+  }
+
 //--- her mum için dip / tavan koşul sayısı (0-6) ve StochRSI koşulu
 void Scores(const double &h[], const double &l[], const double &c[], const double &v[], int n,
             int &dipN[], int &topN[], bool &dipSt[], bool &topSt[])
@@ -231,7 +260,7 @@ int Resample(const MqlRates &rt[], const long &utc[], int n, int minutes,
   }
 
 //--- kapanmış 15dk mumlarda sinyal dizisi (+1 dip/AL, -1 tavan/SAT, 0 yok)
-bool Signals(int &sig[], int &n15, string &info)
+bool Signals(int &sig[], int &n15, string &info, double &adx15)
   {
    MqlRates rt[];
    ArraySetAsSeries(rt, false);
@@ -283,7 +312,8 @@ bool Signals(int &sig[], int &n15, string &info)
       sig[i] = (dip ? 1 : 0) - (top ? 1 : 0);
      }
    n15 = n;
-   info = StringFormat("15dk dip %d/6 tavan %d/6", dN[n - 1], tN[n - 1]);
+   adx15 = AdxLast(h, l, c, n, 14);
+   info = StringFormat("15dk dip %d/6 tavan %d/6 · 15dk ADX %.1f", dN[n - 1], tN[n - 1], adx15);
    return true;
   }
 
@@ -451,7 +481,7 @@ int OnInit()
       Print("Uyarı: Bu EA altın (XAUUSD) için ayarlandı. Şu anki sembol: ", _Symbol);
    Print("Okira Dip-Tavan EA başladı · ", _Symbol, " · lot ", InpLots, " · stop ", InpSlPips,
          " pip · iz süren stop +", InpTrailStart, "/", InpTrailGap, "→", InpTrailMin,
-         " pip · zarar koruma -", InpLossStart, "/", InpLossGap, "→", InpLossMin, " pip");
+         " pip · zarar koruma -", InpLossStart, "/", InpLossGap, "→", InpLossMin, " pip · 15dk ADX <", InpAdxMax);
    return INIT_SUCCEEDED;
   }
 
@@ -464,11 +494,17 @@ void OnTick()
 
    int sig[], n = 0;
    string info;
-   if(!Signals(sig, n, info)) return;                       // geçmiş veri henüz yüklenmedi
+   double adx15 = 0;
+   if(!Signals(sig, n, info, adx15)) return;                       // geçmiş veri henüz yüklenmedi
    g_lastBar = bar;
 
    int now = sig[n - 1], prev = sig[n - 2];
    if(now == 0 || now == prev) return;                      // yalnızca yeni sinyal
+   if(InpAdxMax > 0 && adx15 >= InpAdxMax)                  // trend güçlü: dip/tavan sinyali atlanır
+     {
+      Print(now == 1 ? "Dip" : "Tavan", " sinyali atlandı: 15dk ADX ", DoubleToString(adx15, 1), " >= ", InpAdxMax);
+      return;
+     }
 
    int cur = CurrentDir();
    if(cur == now) return;
