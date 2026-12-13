@@ -1,11 +1,11 @@
-"""Bitget USDT vadeli (futures) 10x simülasyon botu – hacmi en yüksek coinler.
+"""Bitget USDT vadeli (futures) 10x simülasyon botu – 24 saatte en çok hareket eden coinler.
 
-Her çalışmada 24s hacmi en yüksek TOP_N kripto coini (TradFi hisse/endeks/emtia hariç; ve açık işlemi olan coinleri) tarar.
+Her çalışmada son 24 saatte en çok hareket eden TOP_N kripto coini (memecoin/yeni coinler dahil, 24s hacmi ≥ $1M) (TradFi hisse/endeks/emtia hariç; ve açık işlemi olan coinleri) tarar.
 5dk, 15dk, 30dk, 45dk, 1s ve 4s grafiklerde EMA, Bollinger, RSI, StochRSI (0/100), MACD DEMA ve
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
 onay olunca, ayrıca 5dk hacim son 20 mum ortalamasının 2 katını geçip 15dk ADX 25'in üstündeyse
 10x LONG/SHORT işlem açılmış sayılır (coin başına tek işlem). Kaldıraçlı
-zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %20'yi geçince kademeli iz süren stop devreye girer. Her işlem isolated $20
+zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %15'i geçince kademeli iz süren stop devreye girer. Her işlem isolated $20
 teminatla açılır. BTC filtresi varsayılan açık (BTC_FILTER=0 ile kapanır: BTC 1s EMA50 üstünde sadece LONG,
 altında sadece SHORT). Aynı anda en fazla 5 işlem açık olur (doluyken sinyal bildirilir,
 işlem açılmaz; aynı anda gelen sinyallerden puanı en yüksek olanlar önce açılır). 7/24 çalışır (hafta sonu dahil).
@@ -27,7 +27,8 @@ from bot import _closed_only, send_telegram, status_due
 from indicators import adx, bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi, stoch_sell
 
 # ---------------------------------------------------------------- AYARLAR ---
-TOP_N = int(os.getenv("TOP_N", "200"))
+TOP_N = int(os.getenv("TOP_N", "100"))
+MIN_VOL_USD = float(os.getenv("MIN_VOL_USD", "1000000"))  # taranacak coinde en az 24s hacim ($)
 WORKERS = 5
 TIMEFRAMES = {"5dk": 5, "15dk": 15, "30dk": 30, "45dk": 45, "1s": 60, "4s": 240}
 GRAN = {"5dk": "5m", "15dk": "15m", "30dk": "30m", "1s": "1H", "4s": "4H"}  # 45dk = 15dk'dan
@@ -46,7 +47,7 @@ ADX_MIN = float(os.getenv("ADX_MIN", "25"))    # bu zaman diliminde ADX(14) bu d
 
 LEVERAGE = float(os.getenv("LEVERAGE", "10"))
 SL_ROE = float(os.getenv("SL_ROE", "13"))  # ilk zarar durdur tetikleme, kaldıraçlı % (10x'te fiyat %1,3); kaymayla en fazla ~%15
-TRAIL_START_ROE = float(os.getenv("TRAIL_START_ROE", "20"))  # kâr bu ROE'ye ulaşınca iz süren stop başlar
+TRAIL_START_ROE = float(os.getenv("TRAIL_START_ROE", "15"))  # kâr bu ROE'ye ulaşınca iz süren stop başlar
 TRAIL_GAP_ROE = float(os.getenv("TRAIL_GAP_ROE", "15"))      # stop, en yüksek kârın bu kadar ROE gerisinden başlar
 TRAIL_STEP = float(os.getenv("TRAIL_STEP", "0.5"))           # kâr her 1 ROE arttıkça takip mesafesi bu kadar daralır
 TRAIL_MIN_ROE = float(os.getenv("TRAIL_MIN_ROE", "3"))       # en dar takip mesafesi (ROE)
@@ -91,9 +92,11 @@ def crypto_contracts() -> dict:
 
 
 def top_symbols(crypto: dict, n: int = TOP_N) -> list:
-    """24s USDT hacmine göre en büyük n kripto vadeli kontrat: [(sembol, hacim_milyon_usdt)]."""
-    d = sorted((x for x in _get("tickers", {"productType": "USDT-FUTURES"}) if x["symbol"] in crypto),
-               key=lambda x: -float(x.get("usdtVolume") or 0))
+    """Son 24 saatte en çok hareket eden n kripto vadeli kontrat (memecoin ve yeni coinler dahil): [(sembol, hacim_milyon_usdt)].
+    Sıralama |24s değişim|; çok sığ kontratları elemek için 24s hacmi MIN_VOL_USD altındakiler alınmaz."""
+    d = [x for x in _get("tickers", {"productType": "USDT-FUTURES"})
+         if x["symbol"] in crypto and float(x.get("usdtVolume") or 0) >= MIN_VOL_USD]
+    d.sort(key=lambda x: -abs(float(x.get("change24h") or 0)))
     return [(x["symbol"], round(float(x.get("usdtVolume") or 0) / 1e6, 1)) for x in d[:n]]
 
 
@@ -704,7 +707,7 @@ if __name__ == "__main__":
         bitget_trade.self_test(order=args.bitget_test == "emir")
         raise SystemExit
     if args.test:
-        send_telegram(f"✅ Futures botu bağlandı. Hacmi en yüksek {TOP_N} coin 7/24 taranıyor.\n"
+        send_telegram(f"✅ Futures botu bağlandı. 24 saatte en çok hareket eden {TOP_N} coin 7/24 taranıyor.\n"
                       "🟢 = LONG   🔴 = SHORT  (10x, simülasyon)")
     if args.rapor:
         st = _load_state()

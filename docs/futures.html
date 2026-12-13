@@ -525,7 +525,7 @@ function renderScores(x) {
   if (!c) {
     $("f-scores").innerHTML = "";
     $("f-result").className = "result neutral";
-    $("f-result").textContent = `${coinName(sym)} şu an hacmi en yüksek ${x.coins.length} coin arasında değil, bot taramıyor.`;
+    $("f-result").textContent = `${coinName(sym)} şu an 24 saatte en çok hareket eden ${x.coins.length} coin arasında değil, bot taramıyor.`;
     return;
   }
   const arrow = v => v === 1 ? '<span class="pill pill-long">▲</span>' : v === -1 ? '<span class="pill pill-short">▼</span>' : '<span class="pill pill-bt">·</span>';
