@@ -5,7 +5,7 @@ Her çalışmada son 24 saatte en çok hareket eden TOP_N kripto coini (memecoin
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
 onay olunca, ayrıca 5dk hacim son 20 mum ortalamasının 2 katını geçip 15dk ADX 25'in üstündeyse
 10x LONG/SHORT işlem açılmış sayılır (coin başına tek işlem). Kaldıraçlı
-zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %15'i geçince kademeli iz süren stop devreye girer. Her işlem isolated $20
+zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %15'i geçince kademeli iz süren stop devreye girer. Her işlem isolated $10
 teminatla açılır. BTC filtresi varsayılan açık (BTC_FILTER=0 ile kapanır: BTC 1s EMA50 üstünde sadece LONG,
 altında sadece SHORT). Aynı anda en fazla 5 işlem açık olur (doluyken sinyal bildirilir,
 işlem açılmaz; aynı anda gelen sinyallerden puanı en yüksek olanlar önce açılır). 7/24 çalışır (hafta sonu dahil).
@@ -29,6 +29,11 @@ from indicators import adx, bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi
 # ---------------------------------------------------------------- AYARLAR ---
 TOP_N = int(os.getenv("TOP_N", "100"))
 MIN_VOL_USD = float(os.getenv("MIN_VOL_USD", "300000"))  # taranacak coinde en az 24s hacim ($)
+# Sıkı coin kontrolü: sinyal gelse de bu şartlardan biri tutmazsa işlem açılmaz
+MIN_BARS = int(os.getenv("MIN_BARS", "50"))              # her zaman diliminde (4s dahil) en az bu kadar mum (göstergeler güvenilir olsun)
+MAX_SPREAD_PCT = float(os.getenv("MAX_SPREAD_PCT", "0.15"))  # alış-satış farkı fiyatın %'si
+MAX_FUNDING_PCT = float(os.getenv("MAX_FUNDING_PCT", "0.05"))  # bizim ödeyeceğimiz fonlama oranı bundan büyükse açılmaz
+MAX_DRIFT_PCT = float(os.getenv("MAX_DRIFT_PCT", "0.5"))  # fiyat sinyalden sonra bu kadar aleyhe gittiyse açılmaz
 WORKERS = 5
 TIMEFRAMES = {"5dk": 5, "15dk": 15, "30dk": 30, "45dk": 45, "1s": 60, "4s": 240}
 GRAN = {"5dk": "5m", "15dk": "15m", "30dk": "30m", "1s": "1H", "4s": "4H"}  # 45dk = 15dk'dan
@@ -51,7 +56,7 @@ TRAIL_START_ROE = float(os.getenv("TRAIL_START_ROE", "15"))  # kâr bu ROE'ye ul
 TRAIL_GAP_ROE = float(os.getenv("TRAIL_GAP_ROE", "15"))      # stop, en yüksek kârın bu kadar ROE gerisinden başlar
 TRAIL_STEP = float(os.getenv("TRAIL_STEP", "0.5"))           # kâr her 1 ROE arttıkça takip mesafesi bu kadar daralır
 TRAIL_MIN_ROE = float(os.getenv("TRAIL_MIN_ROE", "3"))       # en dar takip mesafesi (ROE)
-MARGIN_USD = float(os.getenv("MARGIN_USD", "20"))  # işlem başına isolated teminat ($)
+MARGIN_USD = float(os.getenv("MARGIN_USD", "10"))  # işlem başına isolated teminat ($)
 FEE_RATE = float(os.getenv("FEE_RATE", "0.0006"))  # Bitget taker işlem ücreti (giriş ve çıkışta ayrı ayrı)
 MAX_OPEN = int(os.getenv("MAX_OPEN", "5"))  # aynı anda en fazla açık işlem
 MAX_SAME_DIR = int(os.getenv("MAX_SAME_DIR", "0")) or MAX_OPEN  # bir yönde en fazla açık işlem (0 = yön limiti yok)
@@ -376,6 +381,35 @@ def open_position(sym: str, dp: int, row: pd.Series, sig: int, cs: dict):
             {"sym": sym, "dp": dp, "dir": sig, "price": entry})
 
 
+def veto(sym: str, row: pd.Series, sig: int, data: pd.DataFrame, contract: dict, tick) -> str:
+    """Şeytanın avukatı: sisteme tam uymayan coinde işlem açılmaz. Sorun varsa sebebi döner, yoksa boş metin."""
+    if tick is None:
+        return "anlık fiyat yok"
+    if int(data["min_bars"].iloc[-1]) < MIN_BARS:
+        return f"geçmiş verisi az (en kısa zaman diliminde {int(data['min_bars'].iloc[-1])} mum < {MIN_BARS})"
+    if contract.get("symbolStatus", "normal") != "normal":
+        return f"kontrat durumu {contract.get('symbolStatus')}"
+    if str(contract.get("offTime", "-1")) not in ("-1", "", "None"):
+        return "borsadan çıkarılacak (offTime)"
+    if str(contract.get("limitOpenTime", "-1")) not in ("-1", "", "None"):
+        return "yeni pozisyon açma kısıtlı"
+    bid, ask, last = (float(tick.get(k) or 0) for k in ("bidPr", "askPr", "lastPr"))
+    if min(bid, ask, last) <= 0:
+        return "fiyat verisi eksik"
+    spread = (ask - bid) / last * 100
+    if spread > MAX_SPREAD_PCT:
+        return f"alış-satış farkı %{spread:.2f} > %{MAX_SPREAD_PCT:g}"
+    if pd.isna(row.get("volx")) or pd.isna(row.get(f"adx_{ADX_TF}")):
+        return "gösterge değeri eksik"
+    funding = float(tick.get("fundingRate") or 0) * 100 * sig  # +: bu yön fonlama öder
+    if funding > MAX_FUNDING_PCT:
+        return f"fonlama oranı %{funding:.3f} aleyhe > %{MAX_FUNDING_PCT:g}"
+    drift = sig * (last - float(row["Close"])) / float(row["Close"]) * 100
+    if drift < -MAX_DRIFT_PCT:
+        return f"fiyat sinyalden sonra %{-drift:.2f} aleyhe gitti > %{MAX_DRIFT_PCT:g}"
+    return ""
+
+
 def strength(row: pd.Series, d: int) -> int:
     """Sinyal gücü: 5dk puanı + üst zaman dilimlerinde aynı yöndeki puanlar."""
     return d * int(row["score_5dk"]) + sum(max(d * int(row[f"score_{n}"]), 0) for n in HIGHER)
@@ -393,7 +427,10 @@ def _limit_event(sym: str, dp: int, row: pd.Series, sig: int, positions: dict):
 
 def _scan_one(sym: str):
     try:
-        return build(fetch_frames(sym))
+        fr = fetch_frames(sym)
+        d = build(fr)
+        d["min_bars"] = min(len(fr[n]) for n in TIMEFRAMES)
+        return d
     except Exception as e:  # yeni listelenen/az verili coinleri atla
         print(f"{sym}: atlandı ({e})")
         return None
@@ -521,7 +558,8 @@ def _send_private(text: str):
 
 def check_and_notify(send: bool = True):
     state = _load_state()
-    top = top_symbols(crypto_contracts())
+    crypto = crypto_contracts()
+    top = top_symbols(crypto)
     places = price_places()
     # açık işlemi olan coinler önce işlenir: kapanışlar yeni işlemlere yer açsın
     symbols = list(state["positions"]) + [s for s, _ in top if s not in state["positions"]]
@@ -579,6 +617,12 @@ def check_and_notify(send: bool = True):
                 state["positions"].pop(sym)
                 cands.pop(sym, None)
     # 2) adaylar puanı en yüksekten başlayarak açılır (toplam ve yön limiti)
+    tick = {}
+    if cands:
+        try:
+            tick = {x["symbol"]: x for x in _get("tickers", {"productType": "USDT-FUTURES"})}
+        except Exception as e:  # anlık fiyat yoksa kontrol yapılamaz → işlem açılmaz
+            print(f"Anlık fiyatlar alınamadı ({e}); yeni işlem açılmayacak.")
     for sym, (row, sig) in sorted(cands.items(), key=lambda kv: (-strength(kv[1][0], kv[1][1]), kv[1][0]["close_time"])):
         dp, pos = places.get(sym, 2), state["positions"]
         if sym in pos:
@@ -588,6 +632,10 @@ def check_and_notify(send: bool = True):
             continue
         if len(pos) >= MAX_OPEN or sum(p["dir"] == sig for p in pos.values()) >= MAX_SAME_DIR:
             emit([_limit_event(sym, dp, row, sig, pos)])
+            continue
+        why = veto(sym, row, sig, results[sym], crypto.get(sym, {}), tick.get(sym))
+        if why:
+            print(f"{sym}: {_side(sig)} sinyali reddedildi – {why}.")
             continue
         cs = {"position": None}
         emit([open_position(sym, dp, row, sig, cs)])
