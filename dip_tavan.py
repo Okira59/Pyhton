@@ -5,6 +5,7 @@ göstergeleriyle dip (🟢 AL) ve tavan (🔴 SAT) noktalarını arar. Sabit kâ
 -SL_PIPS zarar durdur. Kâr TRAIL_START pip olunca iz süren stop TRAIL_GAP pip geriden
 başlar, kâr arttıkça mesafe daralır. Zarar LOSS_START pip olunca dibin LOSS_GAP pip
 üstüne çıkış konur, zarar derinleştikçe bu mesafe daralır. Ters sinyal işlemi çevirir.
+Yeni işlem sadece 15dk ADX ADX_MAX'ın altındayken (trendsiz piyasa) açılır.
 """
 import argparse
 import json
@@ -14,7 +15,7 @@ import pandas as pd
 
 import dashboard
 from bot import SOURCE_LABEL, SYMBOL, TF_15M, _closed_only, _download, position_line, send_telegram, status_due
-from indicators import bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi, stoch_sell
+from indicators import adx, bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi, stoch_sell
 
 # ---------------------------------------------------------------- AYARLAR ---
 TIMEFRAMES = {"15dk": 15, "30dk": 30, "45dk": 45, "1s": 60}
@@ -26,6 +27,7 @@ LOOKBACK = 5            # dip/tavan koşulları son 5 mum içinde aranır
 MIN_SCORE_15M = 3       # 15dk'da 6 göstergeden en az 3'ü dip/tavan demeli
 REQUIRED_15M = "STOCHRSI"  # ...ve bunlardan biri StochRSI (son 5 mumda tam 0 / 100) olmalı
 MIN_SCORE_HIGHER = 1    # 30dk/45dk/1s'den en az ikisinde en az 1 gösterge onaylamalı
+ADX_MAX = float(os.getenv("ADX_MAX", "20"))  # yeni işlem sadece 15dk ADX(14) bunun altındayken (yatay piyasa); 0 = kapalı
 
 SL_PIPS = float(os.getenv("SL_PIPS", "15"))  # zarar durdur
 # Kademeli iz süren stop: mesafe = max(TRAIL_MIN, TRAIL_GAP - TRAIL_STEP * (zirve - TRAIL_START))
@@ -42,6 +44,7 @@ LOSS_MIN = float(os.getenv("LOSS_MIN", "5"))
 PIP_SIZE = float(os.getenv("PIP_SIZE", "1.0"))  # altında 1 pip = 1 $
 
 STATE_FILE = os.getenv("STATE_FILE", "dip_tavan_state.json")
+PANEL_NAME = os.getenv("PANEL_NAME", "dip_tavan")  # panel verisi docs/data/<PANEL_NAME>.json
 MAX_EVENT_AGE = pd.Timedelta(hours=1)  # bundan eski olaylar bildirilmez
 # ----------------------------------------------------------------------------
 
@@ -109,6 +112,11 @@ def build(raw: pd.DataFrame) -> pd.DataFrame:
         (base[[f"top_{n}" for n in higher]].ge(MIN_SCORE_HIGHER).sum(axis=1) >= 2)
     sig = dip.astype(int) - top.astype(int)
     base["new_signal"] = sig.where((sig != 0) & (sig != sig.shift()), 0)
+    a = adx(raw)
+    a.index = a.index + TF_15M
+    base["adx_15dk"] = a.reindex(base.index).values
+    if ADX_MAX:
+        base["new_signal"] = base["new_signal"].where(base["adx_15dk"] < ADX_MAX, 0)
     return base
 
 
@@ -280,7 +288,7 @@ def check_and_notify(send: bool = True):
 def export_dashboard(data: pd.DataFrame, state: dict):
     last = data.iloc[-1]
     history = [e for e in dashboard.events_to_list(process_events(data, {})) if e["kind"] != "TAKIP"]
-    dashboard.write("dip_tavan", {
+    dashboard.write(PANEL_NAME, {
         "symbol": SYMBOL,
         "source": SOURCE_LABEL,
         "close_time": dashboard.ts(last["close_time"]),
@@ -291,6 +299,8 @@ def export_dashboard(data: pd.DataFrame, state: dict):
                    for n in TIMEFRAMES},
         "min_score_15m": MIN_SCORE_15M,
         "min_score_higher": MIN_SCORE_HIGHER,
+        "adx_max": ADX_MAX,
+        "adx_15dk": round(float(last["adx_15dk"]), 1) if pd.notna(last["adx_15dk"]) else None,
         "lookback": LOOKBACK,
         "required_15m": REQUIRED_15M,
         "sl_pips": SL_PIPS,

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dip-Tavan 4 (ADX<22,5)</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<header>
+  <h1>XAU/USD · Dip-Tavan 4 <span class="muted small">15dk ADX&lt;22,5 · sadece izleme, Telegram yok</span></h1>
+  <div><span class="price" id="price">–</span> <span class="muted small" id="candle"></span></div>
+  <nav>
+    <a href="index.html">Altın Sinyal</a>
+    <a href="dip-tavan.html">Dip-Tavan</a>
+    <a href="dip-tavan2.html">Dip-Tavan 2</a>
+    <a href="dip-tavan3.html">Dip-Tavan 3</a>
+    <a href="dip-tavan4.html" class="active">Dip-Tavan 4</a>
+    <a href="https://okira59.github.io/gol/">Gol Analiz</a>
+    <a href="https://okira59.github.io/hayvan/">Sürü Takip</a>
+  </nav>
+  <div class="muted small" style="margin-left:auto;text-align:right">
+    Veri: <span id="source">–</span> · Son güncelleme: <span id="updated">–</span><br>
+    Fiyat ve göstergeler 10 sn'de bir canlı · bot her 15 dakikada çalışır
+  </div>
+</header>
+<div id="error"></div>
+<main>
+  <div id="perf" class="wide"></div>
+  <section class="card wide">
+    <h2>Fiyat grafiği (15dk) <span class="muted small">▲ AL (dip) · ▼ SAT (tavan)</span></h2>
+    <div id="chart"></div>
+    <div class="osc-title">StochRSI (14,14,3,3) · <span style="color:#3b82f6">%K</span> · <span style="color:#f59e0b">%D</span> · AL 0 / SAT 100</div>
+    <div id="stoch"></div>
+    <div class="osc-title">MACD DEMA (12,26,9) · <span style="color:#3b82f6">MACD</span> · <span style="color:#f59e0b">Sinyal</span> · histogram</div>
+    <div id="macd"></div>
+  </section>
+
+  <section class="card">
+    <h2>Dip / tavan puanları <span class="muted small">15dk · 30dk · 45dk · 1s · 6 gösterge · canlı (oluşan mum dahil)</span></h2>
+    <table id="d-scores"></table>
+    <div id="d-result" class="result"></div>
+    <h3>Açık işlem</h3>
+    <div id="d-pos"></div>
+    <p class="muted small" id="d-rule"></p>
+  </section>
+
+  <section class="card">
+    <h2>Son 60 gün</h2>
+    <div class="stats" id="d-stats"></div>
+    <div class="scroll"><table id="d-hist"></table></div>
+  </section>
+
+  <p class="muted small wide">Fiyatlar Bitget TradFi XAUUSD (bid) mumlarıdır; forex kapalıyken (hafta sonu) mum yoktur.
+  "Son 60 gün" tabloları geçmiş veriler üzerinde geriye dönük hesaplanmıştır; spread/komisyon dahil değildir. Yatırım tavsiyesi değildir.</p>
+</main>
+<script src="common.js?v=2"></script>
+<script>
+// dip_tavan.py dip_top_scores ile aynı kurallar (son w mum)
+function dipTop(rows, w) {
+  const c = rows.map(x => x[4]), h = rows.map(x => x[2]), l = rows.map(x => x[3]), v = rows.map(x => x[5]), i = c.length - 1;
+  const e9 = emaA(c, 9), e21 = emaA(c, 21), B = bandsA(c), r = rsiA(c), S = stochA(c, r), M = macdDemaA(c), vm = roll(v, 20, mean);
+  const win = Array.from({ length: w }, (_, n) => i - n).filter(j => j >= 0), any = f => win.some(f);
+  const spike = any(j => vm[j] !== null && v[j] > 1.5 * vm[j]);
+  const rw = win.map(j => r[j]).filter(x => x !== null);
+  const dip = {
+    EMA: c[i] > e9[i] && e9[i] < e21[i], BOLLINGER: any(j => B.lo[j] !== null && l[j] <= B.lo[j]),
+    RSI: Math.min(...rw) < 35 && r[i] > r[i - 1], STOCHRSI: any(j => stochBuy(S.k[j])),
+    MACD: M.h[i] < 0 && M.h[i] > M.h[i - 1], HACIM: spike };
+  const top = {
+    EMA: c[i] < e9[i] && e9[i] > e21[i], BOLLINGER: any(j => B.up[j] !== null && h[j] >= B.up[j]),
+    RSI: Math.max(...rw) > 65 && r[i] < r[i - 1], STOCHRSI: any(j => stochSell(S.k[j])),
+    MACD: M.h[i] > 0 && M.h[i] < M.h[i - 1], HACIM: spike };
+  const CH = ["EMA", "BOLLINGER", "RSI", "STOCHRSI", "MACD", "HACIM"];
+  const dl = CH.filter(k => dip[k]), tl = CH.filter(k => top[k]);
+  return { dip: dl.length, top: tl.length, dip_list: dl, top_list: tl };
+}
+async function liveDip(x) {
+  const [m15, vol] = await Promise.all([tradfiRows(x.symbol, "15m"), bitgetRows("XAUUSDT", "15m")]);
+  const vm = new Map(vol.map(r => [r[0], r[5]]));
+  const rows = m15.map(r => [r[0], r[1], r[2], r[3], r[4], vm.get(r[0]) || 0]);
+  const scores = {};
+  for (const [n, m] of [["15dk", 15], ["30dk", 30], ["45dk", 45], ["1s", 60]]) scores[n] = dipTop(m === 15 ? rows : resampleRows(rows, m), x.lookback || 3);
+  return { price: rows[rows.length - 1][4], candles: rows.slice(-200).map(r => r.slice(0, 5)), osc: oscRows(rows), scores };
+}
+startPage("dip_tavan4", d => {
+  const bar = (n, cls) => `<div class="bar"><span style="width:${n / 6 * 100}%;background:var(--${cls})"></span></div>`;
+  $("d-scores").innerHTML = "<tr><th>Zaman dilimi</th><th>Dip (AL)</th><th></th><th>Tavan (SAT)</th><th></th></tr>" +
+    Object.entries(d.scores).map(([tf, v]) => `<tr>
+      <td><b>${tf}</b></td>
+      <td class="green" title="${v.dip_list.join(", ")}">${v.dip}/6</td><td style="width:22%">${bar(v.dip, "green")}</td>
+      <td class="red" title="${v.top_list.join(", ")}">${v.top}/6</td><td style="width:22%">${bar(v.top, "red")}</td>
+    </tr>`).join("");
+  const s = d.scores, higher = ["30dk", "45dk", "1s"];
+  const req = d.required_15m, ok = l => !req || l.includes(req);
+  const dip = s["15dk"].dip >= d.min_score_15m && ok(s["15dk"].dip_list) && higher.filter(t => s[t].dip >= d.min_score_higher).length >= 2;
+  const top = s["15dk"].top >= d.min_score_15m && ok(s["15dk"].top_list) && higher.filter(t => s[t].top >= d.min_score_higher).length >= 2;
+  const r = $("d-result");
+  const adxOk = !d.adx_max || d.adx_15dk == null || d.adx_15dk < d.adx_max;
+  const adxTxt = d.adx_max && d.adx_15dk != null ? ` · 15dk ADX ${d.adx_15dk} (<${d.adx_max})` : "";
+  r.className = "result " + (dip && adxOk ? "buy" : top && adxOk ? "sell" : "neutral");
+  r.textContent = (dip || top) && !adxOk ? `⚪ ${dip ? "Dip" : "Tavan"} var ama 15dk ADX ${d.adx_15dk} ≥ ${d.adx_max} (trend güçlü) · işlem açılmaz`
+    : (dip ? "🟢 DİP – AL BÖLGESİ" : top ? "🔴 TAVAN – SAT BÖLGESİ"
+    : `⚪ Dip/tavan yok · 15dk'da ${req ? req + " dahil " : ""}en az ${d.min_score_15m}/6 gerekli`) + adxTxt;
+  $("d-pos").innerHTML = positionHtml(d.position, d.price, d.tp_pips, d.sl_pips, d.pip_size);
+  if (d.trail_start) $("d-rule").textContent = `Kural: 15dk'da son ${d.lookback} mumda StochRSI 0/100 dahil en az ${d.min_score_15m}/6 gösterge; 30dk/45dk/1s'den en az ikisinde en az ${d.min_score_higher} onay.${d.adx_max ? ` Yeni işlem sadece 15dk ADX < ${d.adx_max} iken (trendsiz piyasa) açılır.` : ""} Zarar durdur −${d.sl_pips} pip. Kâr +${d.trail_start} pip olunca iz süren stop ${d.trail_gap} pip geriden başlar` + (d.trail_step ? `, kâr her ${1 / d.trail_step} pip arttıkça mesafe 1 pip daralır (en az ${d.trail_min}).` + (d.loss_start < d.sl_pips ? ` Zarar −${d.loss_start} pip olunca fiyat dipten ${d.loss_gap} pip toparlanırsa işlem kapanır; zarar derinleştikçe bu mesafe de daralır (en az ${d.loss_min})` : "") : "") + `; ters sinyal işlemi çevirir.`;
+  $("d-stats").innerHTML = statsHtml(d.stats);
+  $("d-hist").innerHTML = historyHtml(d.history);
+  Perf.render($("perf"), d.history.filter(e => e.kind === "KAPAT").map(e => ({ ...e, v: e.pips ?? e.dir * (e.exit - e.entry) / d.pip_size, sub: pct(e.pct) })), { unit: "pip" });
+  renderChart(d, d.sl_pips);
+}, liveDip);
+</script>
+</body>
+</html>

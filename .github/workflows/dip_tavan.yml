@@ -39,6 +39,12 @@ jobs:
         run: python dip_tavan.py --notify ${{ inputs.test && '--test' || '' }}
       - name: Dip-Tavan 2 sanal hesap takibi
         run: python dip_tavan2.py
+      - name: Dip-Tavan 4 (15dk ADX<22,5, sadece panel)
+        env:
+          ADX_MAX: "22.5"
+          STATE_FILE: dip_tavan4_state.json
+          PANEL_NAME: dip_tavan4
+        run: python dip_tavan.py
       - name: Dip-Tavan 3 sürekli takip çalışıyor mu? (değilse başlat)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,10 +53,10 @@ jobs:
           [ "$n" = "0" ] && gh workflow run dip_tavan3.yml --ref main || echo "Dip-Tavan 3 çalışıyor ($n)"
       - name: Durumu kaydet
         run: |
-          if [ -n "$(git status --porcelain dip_tavan_state.json docs/data/dip_tavan.json dip_tavan2_state.json docs/data/dip_tavan2.json)" ]; then
+          if [ -n "$(git status --porcelain dip_tavan_state.json docs/data/dip_tavan.json dip_tavan2_state.json docs/data/dip_tavan2.json dip_tavan4_state.json docs/data/dip_tavan4.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898332+github-actions[bot]@users.noreply.github.com"
-            git add dip_tavan_state.json docs/data/dip_tavan.json dip_tavan2_state.json docs/data/dip_tavan2.json
+            git add dip_tavan_state.json docs/data/dip_tavan.json dip_tavan2_state.json docs/data/dip_tavan2.json dip_tavan4_state.json docs/data/dip_tavan4.json
             git commit -m "Dip-tavan durumu güncellendi [skip ci]"
             for i in 1 2 3 4 5; do
               git pull --rebase -X theirs && git push && exit 0
