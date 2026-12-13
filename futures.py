@@ -5,9 +5,9 @@ Her çalışmada 24s hacmi en yüksek TOP_N kripto coini (TradFi hisse/endeks/em
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
 onay olunca, ayrıca 5dk hacim son 20 mum ortalamasının 2 katını geçip 15dk ADX 25'in üstündeyse
 10x LONG/SHORT işlem açılmış sayılır (coin başına tek işlem). Kaldıraçlı
-zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %20'yi geçince kademeli iz süren stop devreye girer. Her işlem isolated $40
-teminatla açılır. BTC filtresi varsayılan kapalı (BTC_FILTER=1 ile açılır: BTC 1s EMA50 üstünde sadece LONG,
-altında sadece SHORT). Aynı anda en fazla 10 işlem açık olur (doluyken sinyal bildirilir,
+zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %20'yi geçince kademeli iz süren stop devreye girer. Her işlem isolated $20
+teminatla açılır. BTC filtresi varsayılan açık (BTC_FILTER=0 ile kapanır: BTC 1s EMA50 üstünde sadece LONG,
+altında sadece SHORT). Aynı anda en fazla 5 işlem açık olur (doluyken sinyal bildirilir,
 işlem açılmaz; aynı anda gelen sinyallerden puanı en yüksek olanlar önce açılır). 7/24 çalışır (hafta sonu dahil).
 Gerçek emir gönderilmez; yalnızca Telegram bildirimi ve panel.
 """
@@ -50,11 +50,11 @@ TRAIL_START_ROE = float(os.getenv("TRAIL_START_ROE", "20"))  # kâr bu ROE'ye ul
 TRAIL_GAP_ROE = float(os.getenv("TRAIL_GAP_ROE", "15"))      # stop, en yüksek kârın bu kadar ROE gerisinden başlar
 TRAIL_STEP = float(os.getenv("TRAIL_STEP", "0.5"))           # kâr her 1 ROE arttıkça takip mesafesi bu kadar daralır
 TRAIL_MIN_ROE = float(os.getenv("TRAIL_MIN_ROE", "3"))       # en dar takip mesafesi (ROE)
-MARGIN_USD = float(os.getenv("MARGIN_USD", "40"))  # işlem başına isolated teminat ($)
+MARGIN_USD = float(os.getenv("MARGIN_USD", "20"))  # işlem başına isolated teminat ($)
 FEE_RATE = float(os.getenv("FEE_RATE", "0.0006"))  # Bitget taker işlem ücreti (giriş ve çıkışta ayrı ayrı)
-MAX_OPEN = int(os.getenv("MAX_OPEN", "10"))  # aynı anda en fazla açık işlem
+MAX_OPEN = int(os.getenv("MAX_OPEN", "5"))  # aynı anda en fazla açık işlem
 MAX_SAME_DIR = int(os.getenv("MAX_SAME_DIR", "0")) or MAX_OPEN  # bir yönde en fazla açık işlem (0 = yön limiti yok)
-BTC_FILTER = os.getenv("BTC_FILTER", "0") == "1"  # yeni işlemler sadece BTC trendi yönünde açılır
+BTC_FILTER = os.getenv("BTC_FILTER", "1") == "1"  # yeni işlemler sadece BTC trendi yönünde açılır
 BTC_EMA = int(os.getenv("BTC_EMA", "50"))          # BTC 1s kapanışı bu EMA'nın üstünde = LONG, altında = SHORT
 
 STATE_FILE = os.getenv("STATE_FILE", "futures_state.json")
