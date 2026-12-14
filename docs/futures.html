@@ -170,7 +170,7 @@
   <div class="hdr-right">
     <div class="meta-bar" style="margin-top:0">
       <span>Bot verisi: Bitget Futures · <strong id="ncoin">–</strong> coin · Son güncelleme: <strong id="updated">–</strong></span>
-      <button id="sound" class="toggle-btn" title="Yeni işlemde kuş sesi çalar (her zaman açık)">🐦 Kuş sesi: sayfaya bir kez dokunun</button>
+      <button id="sound" class="toggle-btn" title="Sadece yeni işlem açıldığında kuş sesi çalar">🐦 Kuş sesi: sayfaya bir kez dokunun</button>
     </div>
   </div>
 </div>
@@ -775,7 +775,7 @@ function renderBot(x, fresh = true) {
   if (fresh) checkGong(x);
 }
 
-// ---- kuş sesi (her zaman açık). Ses dosyası kullanılır: telefonda sessiz modda da çalar.
+// ---- kuş sesi: sadece yeni işlem açıldığında (SINYAL) otomatik çalar. Ses dosyası kullanılır: telefonda sessiz modda da çalar.
 // Tarayıcılar ilk dokunuştan önce ses çalmaya izin vermez; ilk dokunuşta ses kilidi açılır.
 const bird = new Audio("sounds/kus.wav?v=1");
 bird.preload = "auto";
@@ -786,13 +786,13 @@ function soundLabel() {
 }
 function unlockSound() {
   if (soundOk) return;
-  bird.muted = true;
-  bird.play().then(() => { bird.pause(); bird.currentTime = 0; bird.muted = false; soundOk = true; soundLabel(); })
-    .catch(() => { bird.muted = false; });
+  bird.muted = true; bird.volume = 0;  // sessiz kilit açma: duyulmaz
+  bird.play().then(() => { bird.pause(); bird.currentTime = 0; bird.muted = false; bird.volume = 1; soundOk = true; soundLabel(); })
+    .catch(() => { bird.muted = false; bird.volume = 1; });
 }
 ["pointerdown", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, unlockSound, { passive: true }));
 function gong() {
-  bird.pause(); bird.currentTime = 0; bird.muted = false;
+  bird.pause(); bird.currentTime = 0; bird.muted = false; bird.volume = 1;
   bird.play().then(() => { if (!soundOk) { soundOk = true; soundLabel(); } }).catch(() => {});
 }
 function checkGong(x) {
@@ -809,7 +809,6 @@ function checkGong(x) {
   }
   localStorage.setItem("futSeen", Math.max(seen, opens[opens.length - 1].t));
 }
-$("sound").onclick = () => setTimeout(gong, 300);
 soundLabel();
 
 // ---- başlat ----
