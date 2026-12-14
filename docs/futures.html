@@ -796,7 +796,7 @@ function gong() {
   bird.play().then(() => { if (!soundOk) { soundOk = true; soundLabel(); } }).catch(() => {});
 }
 function checkGong(x) {
-  const opens = x.history.filter(e => e.kind === "SINYAL");
+  const opens = x.history.filter(e => e.kind === "SINYAL").sort((a, b) => a.t - b.t);  // geçmiş zamana göre sıralı gelmeyebilir
   if (!opens.length) { if (!localStorage.getItem("futSeen")) localStorage.setItem("futSeen", 1); return; }
   const seen = +localStorage.getItem("futSeen") || 0, fresh = opens.filter(e => e.t > seen);
   if (seen && fresh.length) {
