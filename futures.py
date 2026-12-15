@@ -5,8 +5,8 @@ Her çalışmada son 24 saatte en çok hareket eden TOP_N kripto coini (memecoin
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
 onay olunca, ayrıca 5dk hacim son 20 mum ortalamasının 2 katını geçip 15dk ADX 25'in üstündeyse
 10x LONG/SHORT işlem açılmış sayılır (coin başına tek işlem). Kaldıraçlı
-zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %15'i geçince kademeli iz süren stop devreye girer. Her işlem isolated $10
-teminatla açılır. BTC filtresi varsayılan açık (BTC_FILTER=0 ile kapanır: BTC 1s EMA50 üstünde sadece LONG,
+zarar %13'e ulaşınca işlem kapatılır (kaymayla en fazla ~%15); kâr %15'i geçince kademeli iz süren stop devreye girer. Her işlem Bitget bakiyesinin %15'i (en az $10,
+en fazla $1000) isolated teminatla açılır. BTC filtresi varsayılan açık (BTC_FILTER=0 ile kapanır: BTC 1s EMA50 üstünde sadece LONG,
 altında sadece SHORT). Aynı anda en fazla 5 işlem açık olur (doluyken sinyal bildirilir,
 işlem açılmaz; aynı anda gelen sinyallerden puanı en yüksek olanlar önce açılır). 7/24 çalışır (hafta sonu dahil).
 Gerçek emir gönderilmez; yalnızca Telegram bildirimi ve panel.
@@ -56,7 +56,10 @@ TRAIL_START_ROE = float(os.getenv("TRAIL_START_ROE", "15"))  # kâr bu ROE'ye ul
 TRAIL_GAP_ROE = float(os.getenv("TRAIL_GAP_ROE", "15"))      # stop, en yüksek kârın bu kadar ROE gerisinden başlar
 TRAIL_STEP = float(os.getenv("TRAIL_STEP", "0.5"))           # kâr her 1 ROE arttıkça takip mesafesi bu kadar daralır
 TRAIL_MIN_ROE = float(os.getenv("TRAIL_MIN_ROE", "3"))       # en dar takip mesafesi (ROE)
-MARGIN_USD = float(os.getenv("MARGIN_USD", "10"))  # işlem başına isolated teminat ($)
+MARGIN_USD = float(os.getenv("MARGIN_USD", "10"))  # işlem başına isolated teminat ($); Bitget açıksa her çalışmada bakiyeden hesaplanır
+MARGIN_PCT = float(os.getenv("MARGIN_PCT", "15"))  # teminat = Bitget hesap bakiyesinin %'si (0 = sabit MARGIN_USD)
+MARGIN_MIN = float(os.getenv("MARGIN_MIN", "10"))
+MARGIN_MAX = float(os.getenv("MARGIN_MAX", "1000"))
 FEE_RATE = float(os.getenv("FEE_RATE", "0.0006"))  # Bitget taker işlem ücreti (giriş ve çıkışta ayrı ayrı)
 MAX_OPEN = int(os.getenv("MAX_OPEN", "5"))  # aynı anda en fazla açık işlem
 MAX_SAME_DIR = int(os.getenv("MAX_SAME_DIR", "0")) or MAX_OPEN  # bir yönde en fazla açık işlem (0 = yön limiti yok)
@@ -556,8 +559,26 @@ def _send_private(text: str):
         print(f"Telegram hatası: {e}")
 
 
+def account_margin(state: dict) -> float:
+    """İşlem başına teminat: Bitget hesap bakiyesinin MARGIN_PCT'si, MARGIN_MIN–MARGIN_MAX arasında.
+    Bakiye okunamazsa son bilinen bakiye, o da yoksa MARGIN_USD kullanılır."""
+    if MARGIN_PCT <= 0 or not bitget_trade.enabled():
+        return MARGIN_USD
+    try:
+        state["equity"] = round(float(bitget_trade.account().get("accountEquity") or 0), 2)
+    except Exception as e:
+        print(f"Bitget bakiyesi okunamadı ({type(e).__name__}: {e}); son bilinen bakiye kullanılıyor.")
+    eq = state.get("equity") or 0
+    if eq <= 0:
+        return MARGIN_USD
+    return round(min(MARGIN_MAX, max(MARGIN_MIN, eq * MARGIN_PCT / 100)), 2)
+
+
 def check_and_notify(send: bool = True):
+    global MARGIN_USD
     state = _load_state()
+    MARGIN_USD = account_margin(state)
+    print(f"İşlem başına teminat: ${MARGIN_USD:g}" + (f" (bakiye ${state['equity']:g} × %{MARGIN_PCT:g})" if state.get("equity") else ""))
     crypto = crypto_contracts()
     top = top_symbols(crypto)
     places = price_places()
@@ -711,6 +732,8 @@ def export_dashboard(results: dict, top: list, places: dict, state: dict, btc=No
         "trail_min_roe": TRAIL_MIN_ROE,
         "sl_roe": SL_ROE,
         "margin_usd": MARGIN_USD,
+        "margin_pct": MARGIN_PCT if bitget_trade.enabled() else 0,
+        "equity": state.get("equity"),
         "fee_rate": FEE_RATE,
         "max_open": MAX_OPEN,
         "max_same_dir": MAX_SAME_DIR,

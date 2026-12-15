@@ -580,12 +580,12 @@ function renderMeta(x) {
   $("f-btc").classList.toggle("hidden", !x.btc_filter);
   const today = closedAll.filter(e => dayKey(e.t) === dayKey(Date.now() / 1000)).reduce((t, e) => t + e.u, 0);
   $("meta").innerHTML = `<span>TR: <strong id="clock">${clockTxt()}</strong></span>
-    <span>Kaldıraç: <strong>${x.leverage}x · $${fmt(x.margin_usd, 0)} isolated</strong></span>
+    <span>Kaldıraç: <strong>${x.leverage}x · $${fmt(x.margin_usd, 2)} isolated${x.margin_pct ? ` (bakiye $${fmt(x.equity, 2)} × %${x.margin_pct})` : ""}</strong></span>
     <span>İlk stop: <strong class="neg">-%${x.sl_roe} ROE</strong></span>
     <span>İz süren: <strong class="amb">+%${x.trail_start_roe} ROE</strong></span>
     <span>Maks. işlem: <strong>${x.max_open}</strong></span>
     <span>Bugün: <strong class="${cls(today)}">${usd$(today)}</strong></span>`;
-  $("foot").textContent = `Simülasyondur; Bitget'te gerçek emirler bu sinyallerden açılır. Her işlem isolated $${fmt(x.margin_usd, 0)} teminat (${x.leverage}x) ile açılır, aynı anda en fazla ${x.max_open} işlem açık olur. Sabit kâr hedefi yoktur: ilk stop -%${x.sl_roe} ROE'de tetiklenir (Bitget'te kaymayla en fazla yaklaşık -%15); kâr +%${x.trail_start_roe} ROE'ye ulaşınca kademeli iz süren stop devreye girer: en yüksek kârın %${x.trail_gap_roe} ROE gerisinden başlar, kâr her %2 arttıkça mesafe ${x.trail_step * 2} puan daralır (en az %${x.trail_min_roe}). Kâr/zarar yüzdeleri kaldıraçlı (ROE); işlem ücreti ve fonlama dahil değildir. Sadece kripto USDT-M işlemleri gösterilir. Yatırım tavsiyesi değildir.`;
+  $("foot").textContent = `Simülasyondur; Bitget'te gerçek emirler bu sinyallerden açılır. Her işlem ${x.margin_pct ? `Bitget bakiyesinin %${x.margin_pct}'i (en az $10, en fazla $1000), şu an ` : ""}isolated $${fmt(x.margin_usd, 2)} teminat (${x.leverage}x) ile açılır, aynı anda en fazla ${x.max_open} işlem açık olur. Sabit kâr hedefi yoktur: ilk stop -%${x.sl_roe} ROE'de tetiklenir (Bitget'te kaymayla en fazla yaklaşık -%15); kâr +%${x.trail_start_roe} ROE'ye ulaşınca kademeli iz süren stop devreye girer: en yüksek kârın %${x.trail_gap_roe} ROE gerisinden başlar, kâr her %2 arttıkça mesafe ${x.trail_step * 2} puan daralır (en az %${x.trail_min_roe}). Kâr/zarar yüzdeleri kaldıraçlı (ROE); işlem ücreti ve fonlama dahil değildir. Sadece kripto USDT-M işlemleri gösterilir. Yatırım tavsiyesi değildir.`;
 }
 const clockTxt = () => { const d = new Date(Date.now() + 3 * 3600e3); return dmy(d) + " " + hms(d); };
 

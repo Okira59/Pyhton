@@ -213,7 +213,7 @@ def sync(state: dict, now: pd.Timestamp, margin: float, leverage: float, max_ope
             notify(f"⚠️ {tag} {sym} bu hesapta işlem görmüyor, emir açılmadı.")
             continue
         try:
-            r = open_position(sym, p["dir"], p["sl"], margin, leverage, info[sym], p["entry"], hedge)
+            r = open_position(sym, p["dir"], p["sl"], p.get("margin", margin), leverage, info[sym], p["entry"], hedge)
         except BitgetError as err:
             p["ex_skip"] = str(err)[:120]
             notify(f"⚠️ {tag} {sym} emri açılamadı: {err}")
