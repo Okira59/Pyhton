@@ -1,6 +1,6 @@
 """Bitget USDT vadeli (futures) 10x simülasyon botu – 24 saatte en çok hareket eden coinler.
 
-Her çalışmada son 24 saatte en çok hareket eden TOP_N kripto coini (memecoin/yeni coinler dahil, 24s hacmi ≥ $300 bin) (TradFi hisse/endeks/emtia hariç; ve açık işlemi olan coinleri) tarar.
+Her çalışmada hacim şartını geçen tüm kripto coinleri (TOP_N>0 ise 24 saatte en çok hareket eden TOP_N tanesini) (memecoin/yeni coinler dahil, 24s hacmi ≥ $300 bin) (TradFi hisse/endeks/emtia hariç; ve açık işlemi olan coinleri) tarar.
 5dk, 15dk, 30dk, 45dk, 1s ve 4s grafiklerde EMA, Bollinger, RSI, StochRSI (0/100), MACD DEMA ve
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
 onay olunca, ayrıca 5dk hacim son 20 mum ortalamasının 2 katını geçip 15dk ADX 25'in üstündeyse
@@ -27,7 +27,7 @@ from bot import _closed_only, send_telegram, status_due
 from indicators import adx, bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi, stoch_sell
 
 # ---------------------------------------------------------------- AYARLAR ---
-TOP_N = int(os.getenv("TOP_N", "100"))
+TOP_N = int(os.getenv("TOP_N", "0"))  # 0 = hacim şartını geçen tüm coinler
 MIN_VOL_USD = float(os.getenv("MIN_VOL_USD", "300000"))  # taranacak coinde en az 24s hacim ($)
 # Sıkı coin kontrolü: sinyal gelse de bu şartlardan biri tutmazsa işlem açılmaz
 MIN_BARS = int(os.getenv("MIN_BARS", "50"))              # her zaman diliminde (4s dahil) en az bu kadar mum (göstergeler güvenilir olsun)
@@ -105,7 +105,7 @@ def top_symbols(crypto: dict, n: int = TOP_N) -> list:
     d = [x for x in _get("tickers", {"productType": "USDT-FUTURES"})
          if x["symbol"] in crypto and float(x.get("usdtVolume") or 0) >= MIN_VOL_USD]
     d.sort(key=lambda x: -abs(float(x.get("change24h") or 0)))
-    return [(x["symbol"], round(float(x.get("usdtVolume") or 0) / 1e6, 1)) for x in d[:n]]
+    return [(x["symbol"], round(float(x.get("usdtVolume") or 0) / 1e6, 1)) for x in (d[:n] if n > 0 else d)]
 
 
 def price_places() -> dict:
@@ -778,7 +778,7 @@ if __name__ == "__main__":
         bitget_trade.self_test(order=args.bitget_test == "emir")
         raise SystemExit
     if args.test:
-        send_telegram(f"✅ Futures botu bağlandı. 24 saatte en çok hareket eden {TOP_N} coin 7/24 taranıyor.\n"
+        send_telegram(f"✅ Futures botu bağlandı. {f'24 saatte en çok hareket eden {TOP_N}' if TOP_N > 0 else 'Hacmi yeterli tüm'} coinler 7/24 taranıyor.\n"
                       "🟢 = LONG   🔴 = SHORT  (10x, simülasyon)")
     if args.rapor:
         st = _load_state()
