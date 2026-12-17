@@ -252,11 +252,8 @@ def _coin(sym: str) -> str:
 
 
 def _open_text(sym: str, dp: int, row: pd.Series, d: int) -> str:
-    act, sl = levels(d, row["Close"])
     return "\n".join([f"{'🟢⚠️🟢' if d == 1 else '🔴⚠️🔴'} FUTURES – {_coin(sym)} {'LONG' if d == 1 else 'SHORT'} AÇ ({LEVERAGE:g}x)",
-                      f"Giriş fiyatı: {row['Close']:.{dp}f}",
-                      f"Zarar durdur: {sl:.{dp}f}",
-                      f"Kar al : {act:.{dp}f}"])
+                      f"Giriş fiyatı: {row['Close']:.{dp}f}"])
 
 
 def _close_text(sym: str, dp: int, pos: dict, row: pd.Series, exit_price: float, reason: str) -> str:
@@ -289,7 +286,7 @@ def update_trail(sym: str, dp: int, pos: dict, extreme: float, t: pd.Timestamp):
     return (t, "TAKIP",
             f"🔒 FUTURES – {_coin(sym)} İZ SÜREN STOP DEVREDE ({_side(d)} {LEVERAGE:g}x)\n"
             f"Kâr +%{roe(d, pos['entry'], peak):.1f} ROE'ye ulaştı.\n"
-            f"Yeni stop: {pos['sl']:.{dp}f} (en az {r:+.1f}% = {usd(r, pos.get('margin', MARGIN_USD)):+.2f}$ kilitli)\n"
+            f"En az {r:+.1f}% = {usd(r, pos.get('margin', MARGIN_USD)):+.2f}$ kâr kilitli.\n"
             f"Kademeli takip: şu an zirvenin %{trail_gap(roe(d, pos['entry'], peak)):.1f} ROE gerisinde; kâr arttıkça daralır (en az %{TRAIL_MIN_ROE:g}).",
             {"sym": sym, "dp": dp, "dir": d, "sl": pos["sl"]})
 
