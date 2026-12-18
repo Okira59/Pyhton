@@ -1,6 +1,6 @@
 """Bitget USDT vadeli (futures) 10x simülasyon botu – 24 saatte en çok hareket eden coinler.
 
-Her çalışmada hacim şartını geçen tüm kripto coinleri (TOP_N>0 ise 24 saatte en çok hareket eden TOP_N tanesini) (memecoin/yeni coinler dahil, 24s hacmi ≥ $300 bin) (TradFi hisse/endeks/emtia hariç; ve açık işlemi olan coinleri) tarar.
+Her çalışmada hacim şartını geçen tüm kripto coinleri (TOP_N>0 ise 24 saatte en çok hareket eden TOP_N tanesini) (memecoin/yeni coinler dahil, 24s hacmi ≥ $3 milyon) (TradFi hisse/endeks/emtia hariç; ve açık işlemi olan coinleri) tarar.
 5dk, 15dk, 30dk, 45dk, 1s ve 4s grafiklerde EMA, Bollinger, RSI, StochRSI (0/100), MACD DEMA ve
 Hacim göstergelerinin yönünü puanlar. 5dk'da güçlü sinyal + üst zaman dilimlerinde
 onay olunca, ayrıca 5dk hacim son 20 mum ortalamasının 2 katını geçip 15dk ADX 25'in üstündeyse
@@ -28,7 +28,7 @@ from indicators import adx, bollinger, ema, macd_dema, rsi, stoch_buy, stoch_rsi
 
 # ---------------------------------------------------------------- AYARLAR ---
 TOP_N = int(os.getenv("TOP_N", "0"))  # 0 = hacim şartını geçen tüm coinler
-MIN_VOL_USD = float(os.getenv("MIN_VOL_USD", "300000"))  # taranacak coinde en az 24s hacim ($)
+MIN_VOL_USD = float(os.getenv("MIN_VOL_USD", "3000000"))  # taranacak coinde en az 24s hacim ($)
 # Sıkı coin kontrolü: sinyal gelse de bu şartlardan biri tutmazsa işlem açılmaz
 MIN_BARS = int(os.getenv("MIN_BARS", "50"))              # her zaman diliminde (4s dahil) en az bu kadar mum (göstergeler güvenilir olsun)
 MAX_SPREAD_PCT = float(os.getenv("MAX_SPREAD_PCT", "0.15"))  # alış-satış farkı fiyatın %'si
