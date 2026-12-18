@@ -396,7 +396,20 @@
    "open_t": 1797421500,
    "pct": -0.137,
    "reason": "-5 pip zarar durdur"
+  },
+  {
+   "t": 1797591600,
+   "kind": "SINYAL",
+   "dir": 1,
+   "price": 3654.27
   }
  ],
- "position": null
+ "position": {
+  "t": 1797591600,
+  "dir": 1,
+  "entry": 3654.27,
+  "sl": 3649.27,
+  "peak": 0.7,
+  "lock": false
+ }
 }
