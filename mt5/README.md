@@ -6,6 +6,7 @@
 - **AL (dip):** 15dk'da StochRSI %K tam 0,00 dahil en az 3/6 dip koşulu; 30dk, 45dk ve 1s'ten en az ikisinde en az 1 dip koşulu.
 - **SAT (tavan):** tersi; %K tam 100,00.
 - **Trend filtresi:** yeni işlem yalnızca 15dk ADX(14) 20'nin altındayken (trendsiz piyasa) açılır; ADX yüksekse sinyal atlanır.
+- **DXY filtresi:** 4 saatlik DXY'de EMA20 EMA50'nin altındayken (dolar düşüşte) sadece AL, üstündeyken sadece SAT açılır. EA aracı kurumda DXY/USDX sembolünü arar; yoksa DXY'yi EURUSD, USDJPY, GBPUSD, USDCAD, USDSEK ve USDCHF'den hesaplar. DXY verisi yoksa ya da 6 saatten eskiyse yeni işlem açılmaz.
 - **Çıkış:** zarar durdur 15 pip; ters sinyalde kapat ve ters yönde aç. Sabit kâr al yok.
   - **Kademeli iz süren stop:** kâr +10 pip olunca stop 15 pip geriden başlar; kâr her 2 pip arttıkça mesafe 1 pip daralır (en az 3). +20'de 10, +30'da 5 pip geriden.
   - **Kademeli zarar koruma:** zarar -15 pip olunca fiyat dipten 15 pip toparlanırsa işlem kapanır; zarar her 2 pip derinleştikçe bu mesafe 1 pip daralır (en az 5). Dip -20 ise -7,5'te, dip -24 ise -13,5'te çıkılır. Seviye pozisyona kâr al (TP) olarak da yazılır.
@@ -35,6 +36,8 @@ Bilgisayar/MT5 kapalıyken EA çalışmaz; 7/24 için VPS (ör. MT5 içindeki MQ
 | InpLookback | 5 | Dip/tavan koşullarının arandığı mum sayısı |
 | InpMinScore15 / InpMinScoreHigh | 3 / 1 | 15dk ve üst zaman dilimleri için en az koşul sayısı |
 | InpAdxMax | 20 | Yeni işlem yalnızca 15dk ADX bunun altındayken açılır (0 = filtre kapalı; Dip-Tavan 4 paneli 22.5) |
+| InpDxyFilter | true | 4s DXY EMA20/50 trend filtresi (false = kapalı) |
+| InpDxySymbol | (boş) | DXY sembol adı; boşsa otomatik bulunur ya da 6 döviz çiftinden hesaplanır |
 | InpAllowBuy / InpAllowSell | true | Yön kapatma |
 | InpNotify | true | MT5 mobil bildirimi (Araçlar → Seçenekler → Bildirimler'de MetaQuotes ID gerekir) |
 | InpMagic | 590060 | Diğer EA/elle işlemlerden ayırmak için |

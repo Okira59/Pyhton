@@ -8,14 +8,16 @@
 //|      30dk/45dk/1s'den en az ikisinde en az 1 dip koşulu.         |
 //| SAT: tersi (%K tam 100,00).                                      |
 //| Filtre: yeni işlem yalnızca 15dk ADX(14) < AdxMax iken (yatay).  |
+//| DXY   : 4s DXY EMA20 < EMA50 (dolar düşüşte) iken sadece AL,     |
+//|         EMA20 > EMA50 iken sadece SAT; DXY yoksa işlem açılmaz.  |
 //| Çıkış: zarar durdur; +TrailStart pip kârda kademeli iz süren stop|
 //|        (kâr arttıkça mesafe daralır); -LossStart pip zararda     |
 //|        kademeli zarar koruma (dipten toparlanınca kapat, zarar   |
 //|        derinleştikçe mesafe daralır); ters sinyalde çevir.       |
 //+------------------------------------------------------------------+
 #property copyright "Okira59"
-#property version   "1.12"
-#property description "XAUUSD Dip-Tavan: 15dk/30dk/45dk/1s, StochRSI 0/100 şartı, 15dk ADX<20 filtresi, kademeli iz süren stop ve zarar koruma"
+#property version   "1.13"
+#property description "XAUUSD Dip-Tavan: 15dk/30dk/45dk/1s, StochRSI 0/100 şartı, 15dk ADX<20 ve 4s DXY EMA20/50 filtresi, kademeli iz süren stop ve zarar koruma"
 
 input double InpLots          = 0.01;   // Lot (çoğu aracı kurumda 0.01 lot = 1 pip başına $1)
 input double InpSlPips        = 15;     // Zarar durdur (pip)
@@ -33,6 +35,8 @@ input int    InpLookback      = 5;      // Dip/tavan koşulları son kaç mumda 
 input int    InpMinScore15    = 3;      // 15dk'da en az kaç koşul (StochRSI dahil)
 input int    InpMinScoreHigh  = 1;      // 30dk/45dk/1s'den en az ikisinde en az kaç koşul
 input double InpAdxMax        = 20;     // Yeni işlem yalnızca 15dk ADX(14) bunun altındayken (0 = kapalı)
+input bool   InpDxyFilter     = true;   // 4s DXY trend filtresi (DXY düşüşte sadece AL, yükselişte sadece SAT)
+input string InpDxySymbol     = "";     // DXY sembolü (boş = otomatik: DXY/USDX..., yoksa 6 döviz çiftinden hesaplanır)
 input int    InpBars          = 3000;   // Hesaplamada kullanılan 15dk mum sayısı
 input bool   InpAllowBuy      = true;   // AL işlemleri açılsın
 input bool   InpAllowSell     = true;   // SAT işlemleri açılsın
@@ -43,6 +47,70 @@ input int    InpSlippage      = 30;     // İzin verilen kayma (point)
 #define NA EMPTY_VALUE
 
 datetime g_lastBar = 0;
+string   g_dxySym  = "";
+string   g_fx[6]   = {"EURUSD", "USDJPY", "GBPUSD", "USDCAD", "USDSEK", "USDCHF"};
+double   g_fxW[6]  = {-0.576, 0.136, -0.119, 0.091, 0.042, 0.036};   // ICE DXY ağırlıkları
+
+//--- sembol bul: aynen ya da altın sembolünün ekiyle (ör. XAUUSD.m → EURUSD.m)
+string FindSym(string name)
+  {
+   int k = StringFind(_Symbol, "XAUUSD");
+   string sfx = k >= 0 ? StringSubstr(_Symbol, k + 6) : "";
+   string pre = k > 0 ? StringSubstr(_Symbol, 0, k) : "";
+   string cand[3];
+   cand[0] = name; cand[1] = name + sfx; cand[2] = pre + name + sfx;
+   for(int i = 0; i < 3; i++)
+     {
+      bool custom;
+      if(SymbolExist(cand[i], custom) && SymbolSelect(cand[i], true)) return cand[i];
+     }
+   return "";
+  }
+
+bool FindDxy()
+  {
+   if(InpDxySymbol != "") { g_dxySym = FindSym(InpDxySymbol); return g_dxySym != ""; }
+   string names[6] = {"DXY", "USDX", "USDIDX", "DX", "DOLLAR", "USDINDEX"};
+   for(int i = 0; i < 6; i++) { g_dxySym = FindSym(names[i]); if(g_dxySym != "") return true; }
+   g_dxySym = "";
+   for(int i = 0; i < 6; i++) if(FindSym(g_fx[i]) == "") return false;
+   return true;                                              // g_dxySym boş = 6 çiftten hesapla
+  }
+
+//--- 4s DXY trendi: +1 = DXY düşüşte (sadece AL), -1 = yükselişte (sadece SAT), 0 = veri yok
+int DxyDir(double &dxy)
+  {
+   dxy = 0;
+   MqlRates rt[];
+   ArraySetAsSeries(rt, false);
+   string base = g_dxySym != "" ? g_dxySym : FindSym(g_fx[0]);
+   if(base == "") return 0;
+   int n = CopyRates(base, PERIOD_H4, 1, 300, rt);          // kapanmış 4s mumlar, rt[0] en eski
+   if(n < 100) return 0;
+   if(rt[n - 1].time + 4 * 3600 < TimeTradeServer() - 6 * 3600) return 0;   // 6 saatten eski
+   double c[];
+   ArrayResize(c, n);
+   for(int i = 0; i < n; i++)
+     {
+      if(g_dxySym != "") { c[i] = rt[i].close; continue; }
+      double v = 50.14348112;
+      for(int j = 0; j < 6; j++)
+        {
+         string s = FindSym(g_fx[j]);
+         int sh = s == "" ? -1 : iBarShift(s, PERIOD_H4, rt[i].time, false);
+         double x = sh < 0 ? 0 : iClose(s, PERIOD_H4, sh);
+         if(x <= 0) return 0;
+         v *= MathPow(x, g_fxW[j]);
+        }
+      c[i] = v;
+     }
+   double f[], sl[];
+   Ema(c, n, 20, f);
+   Ema(c, n, 50, sl);
+   dxy = c[n - 1];
+   double t = f[n - 1] - sl[n - 1];
+   return t > 0 ? -1 : t < 0 ? 1 : 0;
+  }
 
 ENUM_ORDER_TYPE_FILLING Filling()
   {
@@ -482,6 +550,11 @@ int OnInit()
    Print("Okira Dip-Tavan EA başladı · ", _Symbol, " · lot ", InpLots, " · stop ", InpSlPips,
          " pip · iz süren stop +", InpTrailStart, "/", InpTrailGap, "→", InpTrailMin,
          " pip · zarar koruma -", InpLossStart, "/", InpLossGap, "→", InpLossMin, " pip · 15dk ADX <", InpAdxMax);
+   if(InpDxyFilter)
+     {
+      if(!FindDxy()) Print("Uyarı: DXY sembolü ve 6 döviz çifti bulunamadı. DXY filtresi açık olduğu için yeni işlem açılmaz.");
+      else { double d; DxyDir(d); Print("DXY kaynağı: ", g_dxySym != "" ? g_dxySym : "EURUSD/USDJPY/GBPUSD/USDCAD/USDSEK/USDCHF'den hesaplanan"); }
+     }
    return INIT_SUCCEEDED;
   }
 
@@ -504,6 +577,18 @@ void OnTick()
      {
       Print(now == 1 ? "Dip" : "Tavan", " sinyali atlandı: 15dk ADX ", DoubleToString(adx15, 1), " >= ", InpAdxMax);
       return;
+     }
+   if(InpDxyFilter)                                         // 4s DXY trendine ters sinyal atlanır
+     {
+      double dxy;
+      int dd = DxyDir(dxy);
+      if(dd != now)
+        {
+         Print(now == 1 ? "Dip" : "Tavan", " sinyali atlandı: ",
+               dd == 0 ? "DXY verisi yok" : dd == 1 ? "4s DXY düşüşte (sadece AL)" : "4s DXY yükselişte (sadece SAT)");
+         return;
+        }
+      info += StringFormat(" · DXY %.2f %s", dxy, dd == 1 ? "düşüşte" : "yükselişte");
      }
 
    int cur = CurrentDir();
