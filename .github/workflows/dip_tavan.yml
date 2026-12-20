@@ -42,6 +42,7 @@ jobs:
       - name: Dip-Tavan 4 (15dk ADX<22,5, sadece panel)
         env:
           ADX_MAX: "22.5"
+          DXY_FILTER: "0"
           STATE_FILE: dip_tavan4_state.json
           PANEL_NAME: dip_tavan4
         run: python dip_tavan.py

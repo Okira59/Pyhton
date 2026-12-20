@@ -99,12 +99,15 @@ startPage("dip_tavan", d => {
   const r = $("d-result");
   const adxOk = !d.adx_max || d.adx_15dk == null || d.adx_15dk < d.adx_max;
   const adxTxt = d.adx_max && d.adx_15dk != null ? ` · 15dk ADX ${d.adx_15dk} (<${d.adx_max})` : "";
-  r.className = "result " + (dip && adxOk ? "buy" : top && adxOk ? "sell" : "neutral");
-  r.textContent = (dip || top) && !adxOk ? `⚪ ${dip ? "Dip" : "Tavan"} var ama 15dk ADX ${d.adx_15dk} ≥ ${d.adx_max} (trend güçlü) · işlem açılmaz`
+  const dxyOk = !d.dxy_filter || (dip ? d.dxy_dir === 1 : top ? d.dxy_dir === -1 : true);
+  const dxyTxt = d.dxy_filter ? ` · DXY ${d.dxy ?? "?"} ${d.dxy_dir === 1 ? "düşüşte (sadece AL)" : d.dxy_dir === -1 ? "yükselişte (sadece SAT)" : "verisi yok"}` : "";
+  r.className = "result " + (dip && adxOk && dxyOk ? "buy" : top && adxOk && dxyOk ? "sell" : "neutral");
+  r.textContent = ((dip || top) && !adxOk ? `⚪ ${dip ? "Dip" : "Tavan"} var ama 15dk ADX ${d.adx_15dk} ≥ ${d.adx_max} (trend güçlü) · işlem açılmaz`
+    : (dip || top) && !dxyOk ? `⚪ ${dip ? "Dip" : "Tavan"} var ama 4s DXY ${dip ? "yükselişte" : "düşüşte"} · işlem açılmaz`
     : (dip ? "🟢 DİP – AL BÖLGESİ" : top ? "🔴 TAVAN – SAT BÖLGESİ"
-    : `⚪ Dip/tavan yok · 15dk'da ${req ? req + " dahil " : ""}en az ${d.min_score_15m}/6 gerekli`) + adxTxt;
+    : `⚪ Dip/tavan yok · 15dk'da ${req ? req + " dahil " : ""}en az ${d.min_score_15m}/6 gerekli`) + adxTxt) + dxyTxt;
   $("d-pos").innerHTML = positionHtml(d.position, d.price, d.tp_pips, d.sl_pips, d.pip_size);
-  if (d.trail_start) $("d-rule").textContent = `Kural: 15dk'da son ${d.lookback} mumda StochRSI 0/100 dahil en az ${d.min_score_15m}/6 gösterge; 30dk/45dk/1s'den en az ikisinde en az ${d.min_score_higher} onay.${d.adx_max ? ` Yeni işlem sadece 15dk ADX < ${d.adx_max} iken (trendsiz piyasa) açılır.` : ""} Zarar durdur −${d.sl_pips} pip. Kâr +${d.trail_start} pip olunca iz süren stop ${d.trail_gap} pip geriden başlar` + (d.trail_step ? `, kâr her ${1 / d.trail_step} pip arttıkça mesafe 1 pip daralır (en az ${d.trail_min}).` + (d.loss_start < d.sl_pips ? ` Zarar −${d.loss_start} pip olunca fiyat dipten ${d.loss_gap} pip toparlanırsa işlem kapanır; zarar derinleştikçe bu mesafe de daralır (en az ${d.loss_min})` : "") : "") + `; ters sinyal işlemi çevirir.`;
+  if (d.trail_start) $("d-rule").textContent = `Kural: 15dk'da son ${d.lookback} mumda StochRSI 0/100 dahil en az ${d.min_score_15m}/6 gösterge; 30dk/45dk/1s'den en az ikisinde en az ${d.min_score_higher} onay.${d.adx_max ? ` Yeni işlem sadece 15dk ADX < ${d.adx_max} iken (trendsiz piyasa) açılır.` : ""}${d.dxy_filter ? " 4s DXY'de EMA20 EMA50'nin altındayken (dolar düşüşte) sadece AL, üstündeyken sadece SAT açılır." : ""} Zarar durdur −${d.sl_pips} pip. Kâr +${d.trail_start} pip olunca iz süren stop ${d.trail_gap} pip geriden başlar` + (d.trail_step ? `, kâr her ${1 / d.trail_step} pip arttıkça mesafe 1 pip daralır (en az ${d.trail_min}).` + (d.loss_start < d.sl_pips ? ` Zarar −${d.loss_start} pip olunca fiyat dipten ${d.loss_gap} pip toparlanırsa işlem kapanır; zarar derinleştikçe bu mesafe de daralır (en az ${d.loss_min})` : "") : "") + `; ters sinyal işlemi çevirir.`;
   $("d-stats").innerHTML = statsHtml(d.stats);
   $("d-hist").innerHTML = historyHtml(d.history);
   Perf.render($("perf"), d.history.filter(e => e.kind === "KAPAT").map(e => ({ ...e, v: e.pips ?? e.dir * (e.exit - e.entry) / d.pip_size, sub: pct(e.pct) })), { unit: "pip" });

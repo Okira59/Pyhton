@@ -6,12 +6,14 @@ göstergeleriyle dip (🟢 AL) ve tavan (🔴 SAT) noktalarını arar. Sabit kâ
 başlar, kâr arttıkça mesafe daralır. Zarar LOSS_START pip olunca dibin LOSS_GAP pip
 üstüne çıkış konur, zarar derinleştikçe bu mesafe daralır. Ters sinyal işlemi çevirir.
 Yeni işlem sadece 15dk ADX ADX_MAX'ın altındayken (trendsiz piyasa) açılır.
+DXY filtresi: 4s DXY'de EMA20 < EMA50 (dolar düşüşte) iken sadece AL, EMA20 > EMA50 iken sadece SAT açılır.
 """
 import argparse
 import json
 import os
 
 import pandas as pd
+import yfinance as yf
 
 import dashboard
 from bot import SOURCE_LABEL, SYMBOL, TF_15M, _closed_only, _download, position_line, send_telegram, status_due
@@ -28,6 +30,10 @@ MIN_SCORE_15M = 3       # 15dk'da 6 göstergeden en az 3'ü dip/tavan demeli
 REQUIRED_15M = "STOCHRSI"  # ...ve bunlardan biri StochRSI (son 5 mumda tam 0 / 100) olmalı
 MIN_SCORE_HIGHER = 1    # 30dk/45dk/1s'den en az ikisinde en az 1 gösterge onaylamalı
 ADX_MAX = float(os.getenv("ADX_MAX", "20"))  # yeni işlem sadece 15dk ADX(14) bunun altındayken (yatay piyasa); 0 = kapalı
+DXY_FILTER = os.getenv("DXY_FILTER", "1") == "1"  # 4s DXY trendi: EMA20<EMA50 iken sadece AL, EMA20>EMA50 iken sadece SAT
+DXY_SYMBOL = os.getenv("DXY_SYMBOL", "DX-Y.NYB")
+DXY_FAST, DXY_SLOW = 20, 50
+DXY_MAX_AGE = pd.Timedelta(hours=6)  # bundan eski DXY verisiyle işlem açılmaz (hafta sonu/tatil)
 
 SL_PIPS = float(os.getenv("SL_PIPS", "15"))  # zarar durdur
 # Kademeli iz süren stop: mesafe = max(TRAIL_MIN, TRAIL_GAP - TRAIL_STEP * (zirve - TRAIL_START))
@@ -93,7 +99,21 @@ def dip_top_scores(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def build(raw: pd.DataFrame) -> pd.DataFrame:
+def fetch_dxy() -> pd.DataFrame:
+    """4 saatlik DXY trendi: index = mum kapanış zamanı, dxy_trend = EMA20 - EMA50."""
+    d = yf.download(DXY_SYMBOL, interval="1h", period="120d", progress=False, auto_adjust=False)
+    if d.empty:
+        raise RuntimeError(f"{DXY_SYMBOL} verisi alınamadı.")
+    if isinstance(d.columns, pd.MultiIndex):
+        d.columns = d.columns.get_level_values(0)
+    d.index = pd.to_datetime(d.index, utc=True)
+    c = d["Close"].dropna().resample("4h", origin="epoch").last().dropna()
+    out = pd.DataFrame({"dxy": c, "dxy_trend": ema(c, DXY_FAST) - ema(c, DXY_SLOW)})
+    out.index = out.index + pd.Timedelta(hours=4)
+    return out[out.index <= pd.Timestamp.now(tz="UTC")]
+
+
+def build(raw: pd.DataFrame, dxy: pd.DataFrame = None) -> pd.DataFrame:
     base = raw.copy()
     base["close_time"] = base.index + TF_15M
     for name, minutes in TIMEFRAMES.items():
@@ -117,6 +137,16 @@ def build(raw: pd.DataFrame) -> pd.DataFrame:
     base["adx_15dk"] = a.reindex(base.index).values
     if ADX_MAX:
         base["new_signal"] = base["new_signal"].where(base["adx_15dk"] < ADX_MAX, 0)
+    if DXY_FILTER:
+        if dxy is None:
+            dxy = fetch_dxy()
+        x = dxy.rename_axis("close_time").reset_index().sort_values("close_time")
+        m = pd.merge_asof(base[["close_time"]].reset_index(drop=True), x, on="close_time",
+                          direction="backward", tolerance=DXY_MAX_AGE)
+        base["dxy"] = m["dxy"].values
+        base["dxy_trend"] = m["dxy_trend"].values
+        # DXY düşüşte (trend < 0) sadece AL, yükselişte sadece SAT; DXY verisi yoksa işlem açılmaz
+        base["new_signal"] = base["new_signal"].where(-base["new_signal"] * base["dxy_trend"] > 0, 0)
     return base
 
 
@@ -301,6 +331,9 @@ def export_dashboard(data: pd.DataFrame, state: dict):
         "min_score_higher": MIN_SCORE_HIGHER,
         "adx_max": ADX_MAX,
         "adx_15dk": round(float(last["adx_15dk"]), 1) if pd.notna(last["adx_15dk"]) else None,
+        "dxy_filter": DXY_FILTER,
+        "dxy": round(float(last["dxy"]), 2) if DXY_FILTER and pd.notna(last["dxy"]) else None,
+        "dxy_dir": (-1 if last["dxy_trend"] > 0 else 1) if DXY_FILTER and pd.notna(last["dxy_trend"]) else 0,
         "lookback": LOOKBACK,
         "required_15m": REQUIRED_15M,
         "sl_pips": SL_PIPS,
