@@ -56,15 +56,15 @@
 </main>
 <script src="common.js?v=2"></script>
 <script>
-// bot.py add_signals ile aynı kurallar (EMA 20/50, Bollinger 20/2, MACD DEMA, StochRSI 0/100)
+// bot.py add_signals ile aynı kurallar (EMA 20/50, Bollinger 20/2, MACD DEMA, StochRSI son 20 mumda 0/100)
 function altinDirs(rows) {
   const c = rows.map(x => x[4]), i = c.length - 1, C = c[i];
-  const ef = emaA(c, 20), es = emaA(c, 50), B = bandsA(c), M = macdDemaA(c), S = stochA(c);
+  const ef = emaA(c, 20), es = emaA(c, 50), B = bandsA(c), M = macdDemaA(c), S = stochA(c), lb = S.k.slice(-20).filter(v => v !== null && !isNaN(v));
   return {
     EMA: dirOfBools(ef[i] > es[i] && C > ef[i], ef[i] < es[i] && C < ef[i]),
     BOLLINGER: dirOfBools(C > B.mid[i] && C < B.up[i], C < B.mid[i] && C > B.lo[i]),
     MACD: dirOfBools(M.m[i] > M.s[i], M.m[i] < M.s[i]),
-    STOCHRSI: dirOfBools(stochBuy(S.k[i]), stochSell(S.k[i])),
+    STOCHRSI: (lb.some(stochBuy) ? 1 : 0) - (lb.some(stochSell) ? 1 : 0),
   };
 }
 async function liveAltin(x) {

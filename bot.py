@@ -29,6 +29,7 @@ EMA_FAST, EMA_SLOW = 20, 50
 BB_PERIOD, BB_STD = 20, 2.0
 MACD_FAST, MACD_SLOW, MACD_SIGNAL = 12, 26, 9
 STOCH_RSI, STOCH_PERIOD, STOCH_K, STOCH_D = 14, 14, 3, 3
+STOCH_LOOKBACK = 20  # StochRSI %K son bu kadar mumda 0/100'e değmiş olmalı
 
 # Kâr al: sinyalden sonra fiyat bu kadar pip kâra ulaşınca "KAPAT" sinyali
 TP_PIPS = float(os.getenv("TP_PIPS", "20"))
@@ -182,8 +183,9 @@ def add_signals(df: pd.DataFrame) -> pd.DataFrame:
                                 (c < df.bb_mid) & (c > df.bb_low))
     # MACD DEMA: MACD çizgisi sinyal çizgisinin üstünde -> yükseliş
     df["MACD"] = direction(df.macd > df.macd_sig, df.macd < df.macd_sig)
-    # StochRSI: %K tam 0,00 -> AL, tam 100,00 -> SAT
-    df["STOCHRSI"] = direction(stoch_buy(df.k), stoch_sell(df.k))
+    # StochRSI: %K son STOCH_LOOKBACK mumda tam 0,00'a değdiyse AL, tam 100,00'e değdiyse SAT
+    df["STOCHRSI"] = (stoch_buy(df.k).astype(int).rolling(STOCH_LOOKBACK, min_periods=1).max()
+                     - stoch_sell(df.k).astype(int).rolling(STOCH_LOOKBACK, min_periods=1).max())
 
     df["score"] = df[INDICATORS].sum(axis=1)
     return df
