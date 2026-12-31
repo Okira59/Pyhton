@@ -431,9 +431,10 @@ if __name__ == "__main__":
     p.add_argument("--history", action="store_true", help="Son 60 gündeki sinyalleri listele")
     p.add_argument("--notify", action="store_true",
                    help="Tek seferlik kontrol; yeni sinyal varsa Telegram'a gönder (GitHub Actions için)")
+    p.add_argument("--no-telegram", action="store_true", help="--notify ile: Telegram'a gönderme, sadece panel/state güncelle")
     args = p.parse_args()
     if args.notify:
-        check_and_notify()
+        check_and_notify(require_telegram=not args.no_telegram)
     elif args.history:
         show_history()
     elif args.loop:

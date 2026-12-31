@@ -25,12 +25,8 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Sinyal kontrolü
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || vars.TELEGRAM_CHAT_ID }}
-          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID_SINYAL }}
-        run: python bot.py --notify
+      - name: Sinyal kontrolü (Telegram kapalı)
+        run: python bot.py --notify --no-telegram
       - name: Durumu kaydet
         run: |
           if [ -n "$(git status --porcelain state.json docs/data/sinyal.json)" ]; then
