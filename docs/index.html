@@ -38,7 +38,7 @@
   </section>
 
   <section class="card">
-    <h2>Göstergeler <span class="muted small">15dk + 4s · 4 gösterge · canlı (oluşan mum dahil)</span></h2>
+    <h2>Göstergeler <span class="muted small">15dk: 4 gösterge · 4s: EMA + Bollinger + MACD (StochRSI bilgi amaçlı) · canlı (oluşan mum dahil)</span></h2>
     <table id="s-ind"></table>
     <div id="s-result" class="result"></div>
     <h3>Açık işlem</h3>
@@ -67,6 +67,7 @@ function altinDirs(rows) {
     STOCHRSI: (lb.some(stochBuy) ? 1 : 0) - (lb.some(stochSell) ? 1 : 0),
   };
 }
+const H4 = ["EMA", "BOLLINGER", "MACD"];  // bot.py H4_INDICATORS
 async function liveAltin(x) {
   const [m15, h1] = await Promise.all([tradfiRows(x.symbol, "15m"), tradfiRows(x.symbol, "1h")]);
   const a = altinDirs(m15), b = altinDirs(resampleRows(h1, 240, "epoch"));
@@ -74,7 +75,7 @@ async function liveAltin(x) {
   const indicators = {};
   for (const k of Object.keys(a)) indicators[k] = { "15dk": a[k], "4s": b[k] };
   return { price: m15[m15.length - 1][4], candles: m15.slice(-200).map(r => r.slice(0, 5)), osc: oscRows(m15), indicators,
-           signal: sum(a) === n && sum(b) === n ? 1 : sum(a) === -n && sum(b) === -n ? -1 : 0 };
+           signal: sum(a) === n && H4.every(k => b[k] === 1) ? 1 : sum(a) === -n && H4.every(k => b[k] === -1) ? -1 : 0 };
 }
 startPage("sinyal", s => {
   const tfs = ["15dk", "4s"];
@@ -84,8 +85,8 @@ startPage("sinyal", s => {
   const r = $("s-result");
   r.className = "result " + (s.signal === 1 ? "buy" : s.signal === -1 ? "sell" : "neutral");
   r.textContent = s.signal === 1 ? "🟢 AL SİNYALİ" : s.signal === -1 ? "🔴 SAT SİNYALİ"
-    : "⚪ Sinyal yok · 8 kontrolün hepsi aynı yönde değil";
-  $("s-pos").innerHTML = positionHtml(s.position, s.price, s.tp_pips, null, s.pip_size);
+    : "⚪ Sinyal yok · 15dk'da 4 gösterge ve 4s'te EMA + Bollinger + MACD aynı yönde olmalı";
+  $("s-pos").innerHTML = positionHtml(s.position, s.price, s.tp_pips, s.sl_pips, s.pip_size);
   $("s-stats").innerHTML = statsHtml(s.stats);
   $("s-hist").innerHTML = historyHtml(s.history);
   Perf.render($("perf"), s.history.filter(e => e.kind === "KAPAT").map(e => ({ ...e, v: e.pips ?? e.dir * (e.exit - e.entry) / s.pip_size, sub: pct(e.pct) })), { unit: "pip" });

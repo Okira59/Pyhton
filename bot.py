@@ -33,6 +33,7 @@ STOCH_LOOKBACK = 20  # StochRSI %K son bu kadar mumda 0/100'e değmiş olmalı
 
 # Kâr al: sinyalden sonra fiyat bu kadar pip kâra ulaşınca "KAPAT" sinyali
 TP_PIPS = float(os.getenv("TP_PIPS", "20"))
+SL_PIPS = float(os.getenv("SL_PIPS", "25"))  # zarar durdur (pip)
 PIP_SIZE = float(os.getenv("PIP_SIZE", "1.0"))  # altında 1 pip = 1 $ (20 pip = 20 $)
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -42,6 +43,7 @@ MAX_SIGNAL_AGE = pd.Timedelta(hours=2)  # bundan eski sinyaller bildirilmez
 # ----------------------------------------------------------------------------
 
 INDICATORS = ["EMA", "BOLLINGER", "MACD", "STOCHRSI"]
+H4_INDICATORS = ["EMA", "BOLLINGER", "MACD"]  # 4s onayı: StochRSI aranmaz (panelde bilgi amaçlı)
 TF_15M = pd.Timedelta(minutes=15)
 TF_4H = pd.Timedelta(hours=4)
 
@@ -202,8 +204,9 @@ def combine(m15: pd.DataFrame, h4: pd.DataFrame) -> pd.DataFrame:
     merged.index = a.index
 
     n = len(INDICATORS)
-    buy = (merged["score"] == n) & (merged["h4_score"] == n)
-    sell = (merged["score"] == -n) & (merged["h4_score"] == -n)
+    h4 = merged[["h4_" + i for i in H4_INDICATORS]]
+    buy = (merged["score"] == n) & (h4 == 1).all(axis=1)
+    sell = (merged["score"] == -n) & (h4 == -1).all(axis=1)
     merged["signal"] = 0
     merged.loc[buy, "signal"] = 1
     merged.loc[sell, "signal"] = -1
@@ -309,20 +312,25 @@ def _target(direction: int, entry: float) -> float:
 
 
 def _open_text(row: pd.Series) -> str:
-    target = _target(int(row["new_signal"]), row["Close"])
-    return f"{format_report(row)}\nKâr al hedefi (+{TP_PIPS:g} pip): {target:.2f}"
+    d = int(row["new_signal"])
+    return (f"{format_report(row)}\nKâr al hedefi (+{TP_PIPS:g} pip): {_target(d, row['Close']):.2f}"
+            f"\nZarar durdur (-{SL_PIPS:g} pip): {row['Close'] - d * SL_PIPS * PIP_SIZE:.2f}")
 
 
-def _close_text(pos: dict, row: pd.Series) -> str:
-    side = "AL" if pos["dir"] == 1 else "SAT"
-    return (f"🎯 İŞLEMİ KAPAT  |  {row['close_time']:%Y-%m-%d %H:%M} UTC\n"
-            f"{side} işlemi +{TP_PIPS:g} pip kâra ulaştı.\n"
-            f"Giriş: {pos['entry']:.2f}  →  Hedef: {pos['target']:.2f}\n"
-            f"Güncel fiyat: {row['Close']:.2f}")
+def _close_event(pos: dict, row: pd.Series, exit_price: float, reason: str) -> tuple:
+    d, entry = pos["dir"], pos["entry"]
+    pips = d * (exit_price - entry) / PIP_SIZE
+    text = (f"{'🎯' if pips >= 0 else '🛑'} İŞLEMİ KAPAT  |  {row['close_time']:%Y-%m-%d %H:%M} UTC\n"
+            f"{'AL' if d == 1 else 'SAT'} işlemi kapandı: {reason} ({pips:+.1f} pip)\n"
+            f"Giriş: {entry:.2f}  →  Çıkış: {exit_price:.2f}")
+    return (row["close_time"], "KAPAT", text,
+            {"dir": d, "entry": round(entry, 2), "exit": round(exit_price, 2), "pips": round(pips, 1),
+             "pct": round(d * (exit_price - entry) / entry * 100, 3), "reason": reason})
 
 
 def process_events(data: pd.DataFrame, state: dict, since=None) -> list:
-    """Mumları kronolojik işler: kâr al (KAPAT) ve yeni AL/SAT olayları üretir.
+    """Mumları kronolojik işler: kâr al / zarar durdur / ters sinyal (KAPAT) ve yeni AL/SAT olayları üretir.
+    Aynı mumda hem stop hem hedef görülürse önce stop sayılır; aynı yönde açık işlem varken yeni işlem açılmaz.
 
     state["position"] açık işlemi tutar. Dönen liste: (zaman, tür, mesaj, bilgi).
     """
@@ -331,20 +339,24 @@ def process_events(data: pd.DataFrame, state: dict, since=None) -> list:
     for _, row in rows.iterrows():
         pos = state.get("position")
         if pos and row["close_time"] > pd.Timestamp(pos["time"]):
-            hit = (row["High"] >= pos["target"]) if pos["dir"] == 1 else (row["Low"] <= pos["target"])
-            if hit:
-                pct = TP_PIPS * PIP_SIZE / pos["entry"] * 100
-                events.append((row["close_time"], "KAPAT", _close_text(pos, row),
-                               {"dir": pos["dir"], "entry": round(pos["entry"], 2),
-                                "exit": round(pos["target"], 2), "pct": round(pct, 3)}))
-                state["position"] = None
-        if row["new_signal"] != 0:
+            d, sl = pos["dir"], pos.get("sl")
+            hit_sl = sl is not None and ((row["Low"] <= sl) if d == 1 else (row["High"] >= sl))
+            hit_tp = (row["High"] >= pos["target"]) if d == 1 else (row["Low"] <= pos["target"])
+            if hit_sl or hit_tp:
+                events.append(_close_event(pos, row, sl if hit_sl else pos["target"],
+                                           f"-{SL_PIPS:g} pip zarar durdur" if hit_sl else f"+{TP_PIPS:g} pip kâr al"))
+                state["position"] = pos = None
+        sig = int(row["new_signal"])
+        if sig != 0 and not (pos and pos["dir"] == sig):
+            if pos:
+                events.append(_close_event(pos, row, float(row["Close"]), "ters sinyal"))
             events.append((row["close_time"], "SINYAL", _open_text(row),
-                           {"dir": int(row["new_signal"]), "price": round(float(row["Close"]), 2)}))
+                           {"dir": sig, "price": round(float(row["Close"]), 2)}))
             state["position"] = {
-                "dir": int(row["new_signal"]),
+                "dir": sig,
                 "entry": float(row["Close"]),
-                "target": float(_target(int(row["new_signal"]), row["Close"])),
+                "target": float(_target(sig, row["Close"])),
+                "sl": float(row["Close"] - sig * SL_PIPS * PIP_SIZE),
                 "time": row["close_time"].isoformat(),
             }
     return events
@@ -402,6 +414,7 @@ def export_dashboard(data: pd.DataFrame, state: dict):
                        for ind in INDICATORS},
         "signal": int(last["signal"]),
         "tp_pips": TP_PIPS,
+        "sl_pips": SL_PIPS,
         "pip_size": PIP_SIZE,
         "position": state.get("position"),
         "history": history,
