@@ -1,4 +1,13 @@
 {
-  "last_processed": "2026-12-31T14:00:00+00:00",
-  "position": null
+  "last_processed": "2026-12-31T14:15:00+00:00",
+  "position": {
+    "dir": -1,
+    "entry": 3582.72,
+    "sl": 3597.72,
+    "peak": 0.0,
+    "trail": false,
+    "trough": 0.0,
+    "lx": null,
+    "time": "2026-12-31T14:15:00+00:00"
+  }
 }
