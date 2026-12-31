@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -28,6 +29,13 @@ public class MainActivity extends Activity {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
+        // panelde seçilen dil bildirimlerde de kullanılır
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void setLang(String lang) {
+                getSharedPreferences("durum", MODE_PRIVATE).edit().putString("lang", lang).apply();
+            }
+        }, "OkiraApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {

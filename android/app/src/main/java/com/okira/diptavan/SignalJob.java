@@ -27,6 +27,27 @@ public class SignalJob extends JobService {
     static final String DATA = BuildConfig.DATA;
     static final String CHANNEL = "sinyaller";
     static final int JOB_ID = 1;
+    // bildirim metinleri: panelde seçilen dil (tr, en, de, pl, uk, ja, fr)
+    static final String[] LANGS = {"tr", "en", "de", "pl", "uk", "ja", "fr"};
+    static final String[][] TXT = {
+            {"Giriş: ", "Entry: ", "Einstieg: ", "Wejście: ", "Вхід: ", "エントリー: ", "Entrée : "},
+            {" İŞLEM KAPANDI – ", " TRADE CLOSED – ", " TRADE GESCHLOSSEN – ", " POZYCJA ZAMKNIĘTA – ", " УГОДУ ЗАКРИТО – ", " 決済 – ", " TRADE CLÔTURÉ – "},
+            {" sinyalleri", " signals", " Signale", " sygnały", " сигнали", " シグナル", " signaux"},
+            {"İz süren stop (zirve kâr", "Trailing stop (peak profit", "Trailing-Stop (Spitzengewinn", "Trailing stop (szczyt zysku", "Трейлінг-стоп (пік прибутку", "トレーリングストップ (最大利益", "Stop suiveur (gain max"},
+            {"zarar durdur", "stop loss", "Stop-Loss", "stop loss", "стоп-лос", "損切り", "stop loss"},
+            {"anlık fiyat", "live price", "aktueller Kurs", "cena bieżąca", "поточна ціна", "現在値", "prix actuel"},
+    };
+
+    static int lang(Context c) {
+        String l = c.getSharedPreferences("durum", MODE_PRIVATE).getString("lang", "tr");
+        for (int i = 0; i < LANGS.length; i++) if (LANGS[i].equals(l)) return i;
+        return 0;
+    }
+
+    static String reason(String r, int li) {
+        for (int k = 3; k < TXT.length; k++) r = r.replace(TXT[k][0], TXT[k][li]);
+        return r;
+    }
 
     static void schedule(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
@@ -75,23 +96,23 @@ public class SignalJob extends JobService {
         String sym = fut ? e.getString("sym").replace("USDT", "") : "XAU/USD";
         boolean longShort = fut || "dip3".equals(BuildConfig.KIND);
         String side = longShort ? (buy ? "LONG" : "SHORT") : (buy ? "AL" : "SAT");
-        int dp = e.optInt("dp", 2);
+        int dp = e.optInt("dp", 2), li = lang(c);
         String title, text;
         if ("SINYAL".equals(e.getString("kind"))) {
             String what = "dip".equals(BuildConfig.KIND) ? (buy ? " (dip)" : " (tavan)") : "";
             title = (buy ? "🟢 " : "🔴 ") + side + what + " – " + sym;
-            text = "Giriş: " + fmt(e.getDouble("price"), dp);
+            text = TXT[0][li] + fmt(e.getDouble("price"), dp);
         } else {
             double entry = e.getDouble("entry"), exit = e.getDouble("exit");
             // futures: $20 teminatlı işlemin $ sonucu; altın: 1 pip = 1 $
             double pnl = e.has("usd") ? e.getDouble("usd")
                     : fut ? e.getDouble("pct") * 0.2 : (buy ? 1 : -1) * (exit - entry);
-            title = (pnl >= 0 ? "✅" : "❌") + " İŞLEM KAPANDI – " + sym + " " + side;
+            title = (pnl >= 0 ? "✅" : "❌") + TXT[1][li] + sym + " " + side;
             text = fmt(entry, dp) + " → " + fmt(exit, dp) + String.format(Locale.US, "  (%+.2f$)  ", pnl)
-                    + e.optString("reason");
+                    + reason(e.optString("reason"), li);
         }
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, c.getString(R.string.app_name) + " sinyalleri", NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, c.getString(R.string.app_name) + TXT[2][li], NotificationManager.IMPORTANCE_HIGH));
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         nm.notify(id, new Notification.Builder(c, CHANNEL)

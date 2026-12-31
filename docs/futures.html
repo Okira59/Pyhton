@@ -59,6 +59,9 @@
   .toggle-btn { background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:5px 10px; font-size:11.5px; font-weight:600; cursor:pointer; min-height:30px; font-family:inherit; }
   .toggle-btn.on { color:var(--green); border-color:rgba(0,230,118,.5); }
   select.toggle-btn { max-width:260px; }
+  .header { position:relative; }
+  .header .title { padding-right:150px; }
+  #lang { position:absolute; top:12px; right:14px; }
 
   /* Grafikler */
   .chart-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
@@ -139,6 +142,8 @@
     body { padding:10px; font-size:13px; }
     .header { padding:12px; }
     .hdr-right { align-items:flex-start; }
+    .header .title { padding-right:128px; }
+    #lang { top:10px; right:10px; }
     .title { font-size:15.5px; }
     .meta-bar { font-size:11.5px; gap:6px 10px; }
     .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
@@ -316,6 +321,7 @@
 
 <p class="foot" id="foot"></p>
 <script src="common.js"></script>
+<script src="i18n.js?v=3"></script>
 <script>
 const TFS = { "5dk": ["5m", 300], "15dk": ["15m", 900], "30dk": ["30m", 1800], "45dk": ["15m", 2700], "1s": ["1H", 3600], "4s": ["4H", 14400] };
 const CHECKS = ["EMA", "BOLLINGER", "RSI", "STOCHRSI", "MACD", "HACIM"];
@@ -473,7 +479,7 @@ function drawBot() {
   ch.priceLines.forEach(l => ch.candle.removePriceLine(l)); ch.priceLines = [];
   const p = bot.positions[sym];
   if (p) for (const [v, c, n] of [[p.entry, "#f5c542", "Giriş"], ...(p.trail ? [] : [[p.act ?? p.tp, "#22c55e", "İz süren stop başlar"]]), [p.sl, p.trail ? "#22c55e" : "#ef4444", p.trail ? "İz süren stop" : "Zarar durdur"]])
-    ch.priceLines.push(ch.candle.createPriceLine({ price: v, color: c, lineWidth: 1, lineStyle: 2, title: n }));
+    ch.priceLines.push(ch.candle.createPriceLine({ price: v, color: c, lineWidth: 1, lineStyle: 2, title: I18N.t(n) }));
 }
 
 // ---- bot durumu ----
@@ -843,6 +849,8 @@ async function botRefresh() {
   } catch (e) { $("error").textContent = "Bot verisi alınamadı: " + e.message; $("error").style.display = "block"; }
   live();
 }
+I18N.init(document.querySelector(".hdr-right"));
+window.addEventListener("langchange", drawBot);
 botRefresh();
 setInterval(botRefresh, 60000);
 setInterval(live, 10000);

@@ -51,8 +51,8 @@ android {
         futures {
             dimension "bot"
             applicationId "com.okira.futures"
-            versionCode 1
-            versionName "1.0"
+            versionCode 2
+            versionName "1.1"
             resValue "string", "app_name", "Futures"
             buildConfigField "String", "KIND", '"futures"'
             buildConfigField "String", "PANEL", "\"${WEB}futures.html\""
